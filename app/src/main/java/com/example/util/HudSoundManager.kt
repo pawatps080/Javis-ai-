@@ -21,6 +21,7 @@ enum class HudSoundType {
     DIAGNOSTICS_MODE,
     SCANNER_MODE,
     PROTOCOLS_MODE,
+    DEPLOY_MODE,
     BUTTON_TAP,
     TACTICAL_PING,
     ALERT_CHIME
@@ -104,6 +105,13 @@ class HudSoundManager(private val context: Context) {
             pulseDurationMs = 45
         )
 
+        // Tab 7: Multi-Platform Deploy - High-tech cross-platform network uplink tone
+        soundBuffers[HudSoundType.DEPLOY_MODE] = generateArpeggioTone(
+            frequencies = doubleArrayOf(1200.0, 1600.0, 2400.0),
+            noteDurationMs = 32,
+            decayRate = 30.0
+        )
+
         // General button click - 18ms subtle tactile micro-click
         soundBuffers[HudSoundType.BUTTON_TAP] = generateSciFiTone(
             durationMs = 22,
@@ -146,6 +154,7 @@ class HudSoundManager(private val context: Context) {
             4 -> HudSoundType.DIAGNOSTICS_MODE
             5 -> HudSoundType.SCANNER_MODE
             6 -> HudSoundType.PROTOCOLS_MODE
+            7 -> HudSoundType.DEPLOY_MODE
             else -> HudSoundType.CORE_MODE
         }
         playSound(soundType)

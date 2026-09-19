@@ -56,6 +56,7 @@ import com.example.ui.JarvisViewModel
 import com.example.ui.components.HudCard
 import com.example.ui.components.HudHeader
 import com.example.ui.components.HudNavigationRow
+import com.example.ui.screens.DeployHubScreen
 import com.example.ui.screens.DeviceAndHomeScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HudCoreScreen
@@ -119,7 +120,8 @@ fun JarvisApp(
                 onResetProtocols = { viewModel.clearHistory() },
                 batteryPercent = deviceTelemetry.batteryPercent,
                 isCharging = deviceTelemetry.isCharging,
-                onBatteryClick = { viewModel.setTab(3) }
+                onBatteryClick = { viewModel.setTab(3) },
+                onOpenDeployHub = { viewModel.setTab(7) }
             )
         },
         bottomBar = {
@@ -157,6 +159,7 @@ fun JarvisApp(
                         viewModel = viewModel,
                         onNavigateToCore = { viewModel.setTab(0) }
                     )
+                    7 -> DeployHubScreen(viewModel = viewModel)
                 }
             }
 

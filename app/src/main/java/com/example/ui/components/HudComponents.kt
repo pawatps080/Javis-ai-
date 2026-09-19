@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -149,6 +150,7 @@ fun HudHeader(
     batteryPercent: Int = 88,
     isCharging: Boolean = false,
     onBatteryClick: () -> Unit = {},
+    onOpenDeployHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "HeaderGlow")
@@ -278,6 +280,37 @@ fun HudHeader(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
+                // Multi-Platform Deploy Button (Win 10/11, Linux, Android)
+                Box(
+                    modifier = Modifier
+                        .clip(CutCornerShape(4.dp))
+                        .background(JarvisGold.copy(alpha = 0.15f))
+                        .border(1.dp, JarvisGold, CutCornerShape(4.dp))
+                        .clickable(onClick = onOpenDeployHub)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                        .testTag("header_deploy_hub_btn")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Devices,
+                            contentDescription = "Cross-Platform Deploy (Windows, Linux, Android)",
+                            tint = JarvisGoldLight,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "3-OS",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
                 // Persona button
                 Box(
                     modifier = Modifier
@@ -393,7 +426,8 @@ fun HudNavigationRow(
         "DEVICES",
         "DIAGNOSTICS",
         "SCANNER",
-        "PROTOCOLS"
+        "PROTOCOLS",
+        "DEPLOY"
     )
 
     Row(

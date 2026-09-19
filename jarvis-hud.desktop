@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=J.A.R.V.I.S. Mark LXXXV
+Comment=Stark Industries Holographic AI HUD Assistant
+Exec=waydroid app launch com.aistudio.jarvis.k7x9qp
+Icon=utilities-terminal
+Terminal=false
+StartupNotify=true
+Categories=Utility;Science;ArtificialIntelligence;AudioVideo;
+Keywords=JARVIS;IronMan;AI;HUD;Stark;Assistant;
+Actions=Launch;
+
+[Desktop Action Launch]
+Name=Launch J.A.R.V.I.S.
+Exec=waydroid app launch com.aistudio.jarvis.k7x9qp
