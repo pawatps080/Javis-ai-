@@ -59,12 +59,17 @@ class JarvisRepository {
         history: List<ChatMessage>,
         newPrompt: String,
         persona: JarvisPersona,
-        image: Bitmap? = null
+        image: Bitmap? = null,
+        userApiKey: String? = null,
+        modelName: String = JarvisPreferences.DEFAULT_MODEL
     ): String = withContext(Dispatchers.IO) {
-        val apiKey = try {
-            BuildConfig.GEMINI_API_KEY
-        } catch (_: Exception) {
-            ""
+        val apiKey = when {
+            !userApiKey.isNullOrBlank() -> userApiKey.trim()
+            else -> try {
+                BuildConfig.GEMINI_API_KEY
+            } catch (_: Exception) {
+                ""
+            }
         }
 
         // If no API key is provided or placeholder is still present, return rich in-character fallback response
@@ -120,7 +125,11 @@ class JarvisRepository {
         )
 
         try {
-            val response = GeminiClient.api.generateContent(apiKey, request)
+            val response = GeminiClient.api.generateContent(
+                model = modelName.ifBlank { JarvisPreferences.DEFAULT_MODEL },
+                apiKey = apiKey,
+                request = request
+            )
             val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
             if (!responseText.isNullOrBlank()) {
                 responseText.trim()

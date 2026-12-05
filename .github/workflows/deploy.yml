@@ -41,6 +41,9 @@ jobs:
             cp .env.example .env
           elif [ ! -f ".env" ]; then
             touch .env
+          fi
+          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
+            echo "" >> .env
             echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
           fi
 
@@ -63,15 +66,18 @@ jobs:
       - name: Prepare Multi-Platform Release Assets
         run: |
           mkdir -p release-bundle
-          # Copy generated APK
-          find app/build/outputs/apk/debug -name "*.apk" -exec cp {} release-bundle/jarvis-mark-lxxxv-universal.apk \;
-          # Copy Windows & Linux runners
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: No APK file generated!"
+            exit 1
+          fi
+          cp "$APK_PATH" release-bundle/jarvis-mark-lxxxv-universal.apk
           cp download-and-install-windows.bat release-bundle/
           cp install-windows.ps1 release-bundle/
           cp install-linux.sh release-bundle/
           cp jarvis-hud.desktop release-bundle/
           cp CROSS_PLATFORM_SETUP.md release-bundle/
-          ls -la release-bundle/
+          ls -lh release-bundle/
 
       - name: Upload APK & Scripts Artifact
         uses: actions/upload-artifact@v4
@@ -80,10 +86,12 @@ jobs:
           path: release-bundle/
           retention-days: 30
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
+      - name: Create GitHub Release with APK
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+          make_latest: true
           files: |
             release-bundle/jarvis-mark-lxxxv-universal.apk
             release-bundle/download-and-install-windows.bat
@@ -91,7 +99,7 @@ jobs:
             release-bundle/install-linux.sh
             release-bundle/jarvis-hud.desktop
             release-bundle/CROSS_PLATFORM_SETUP.md
-          name: J.A.R.V.I.S. Release ${{ github.ref_name }}
+          name: J.A.R.V.I.S. Mark LXXXV ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
           draft: false
           prerelease: false
           body: |

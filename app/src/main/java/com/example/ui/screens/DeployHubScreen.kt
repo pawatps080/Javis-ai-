@@ -32,27 +32,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import android.net.Uri
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.InstallDesktop
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AppUpdateInfo
 import com.example.ui.JarvisViewModel
 import com.example.ui.components.HudCard
 import com.example.ui.components.TelemetryPill
@@ -80,6 +90,7 @@ import com.example.ui.theme.JarvisCyanLight
 import com.example.ui.theme.JarvisDarkBg
 import com.example.ui.theme.JarvisGold
 import com.example.ui.theme.JarvisGoldLight
+import com.example.ui.theme.JarvisGreen
 import com.example.ui.theme.JarvisPanelBg
 import com.example.ui.theme.JarvisPanelBgSemi
 import com.example.ui.theme.JarvisSurface
@@ -91,7 +102,8 @@ import com.example.util.HudSoundType
 enum class TargetPlatform(val title: String, val subtitle: String, val icon: ImageVector) {
     WINDOWS("WINDOWS 10/11", "PC DESKTOP / WSA / EMULATOR", Icons.Default.DesktopWindows),
     LINUX("LINUX", "WAYDROID / UBUNTU / ARCH / DEBIAN", Icons.Default.Terminal),
-    ANDROID("ANDROID", "APK / PHONE / TABLET / FOLDABLE", Icons.Default.PhoneAndroid),
+    ANDROID("ANDROID APK", "PHONE / TABLET / STANDALONE APK", Icons.Default.PhoneAndroid),
+    GOOGLE_TV("GOOGLE TV & HOME", "ANDROID TV / CAST / SIDELOAD", Icons.Default.Tv),
     GITHUB("GITHUB DEPLOY", "CI/CD & ONE-COMMAND PUSH", Icons.Default.CloudUpload),
     SCRIPTS("LAUNCHER SCRIPTS", "AUTOMATED RUNNERS & SHORTCUTS", Icons.Default.Code)
 }
@@ -102,7 +114,11 @@ fun DeployHubScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedPlatform by remember { mutableStateOf(TargetPlatform.WINDOWS) }
+    val githubRepo by viewModel.githubRepo.collectAsState()
+    val updateInfo by viewModel.updateInfo.collectAsState()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val updateError by viewModel.updateError.collectAsState()
+    var selectedPlatform by remember { mutableStateOf(TargetPlatform.ANDROID) }
     var copiedItemMessage by remember { mutableStateOf<String?>(null) }
 
     fun copyToClipboard(label: String, content: String) {
@@ -280,6 +296,19 @@ fun DeployHubScreen(
             TargetPlatform.ANDROID -> {
                 item {
                     AndroidPlatformSection(
+                        githubRepo = githubRepo,
+                        updateInfo = updateInfo,
+                        isCheckingUpdate = isCheckingUpdate,
+                        updateError = updateError,
+                        onCheckRelease = { viewModel.checkForUpdates(manual = true) },
+                        onCopy = { label, content -> copyToClipboard(label, content) },
+                        onShare = { title, text -> shareInstructions(title, text) }
+                    )
+                }
+            }
+            TargetPlatform.GOOGLE_TV -> {
+                item {
+                    GoogleTvHomePlatformSection(
                         onCopy = { label, content -> copyToClipboard(label, content) },
                         onShare = { title, text -> shareInstructions(title, text) }
                     )
@@ -288,6 +317,7 @@ fun DeployHubScreen(
             TargetPlatform.GITHUB -> {
                 item {
                     GitHubPlatformSection(
+                        githubRepo = githubRepo,
                         onCopy = { label, content -> copyToClipboard(label, content) },
                         onShare = { title, text -> shareInstructions(title, text) }
                     )
@@ -615,14 +645,199 @@ Categories=Utility;Science;ArtificialIntelligence;
 }
 
 // -------------------------------------------------------------------------------------------------
-// ANDROID SECTION
+// ANDROID SECTION (STANDALONE APK DOWNLOAD & SIDELOADING)
 // -------------------------------------------------------------------------------------------------
 @Composable
 private fun AndroidPlatformSection(
+    githubRepo: String,
+    updateInfo: AppUpdateInfo?,
+    isCheckingUpdate: Boolean,
+    updateError: String?,
+    onCheckRelease: () -> Unit,
     onCopy: (String, String) -> Unit,
     onShare: (String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val cleanRepo = githubRepo.ifBlank { "pawatps080/jarvis-mark-lxxxv" }
+    val directApkUrl = updateInfo?.downloadApkUrl
+        ?: "https://github.com/$cleanRepo/releases/latest/download/jarvis-mark-lxxxv-universal.apk"
+    val releasesPageUrl = updateInfo?.releaseUrl ?: "https://github.com/$cleanRepo/releases/latest"
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Hero APK Download Card
+        HudCard(
+            borderColor = JarvisGold,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = JarvisGold, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "ANDROID APK DOWNLOAD CENTER",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CutCornerShape(4.dp))
+                            .background(JarvisGold.copy(alpha = 0.2f))
+                            .border(1.dp, JarvisGold, CutCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (updateInfo?.downloadApkUrl != null) "RELEASE APK LIVE" else "GITHUB CI/CD READY",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Download J.A.R.V.I.S. Mark LXXXV (jarvis-mark-lxxxv-universal.apk) for Android phones, tablets, Google TV, and Windows/Linux.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CutCornerShape(4.dp))
+                        .background(JarvisSurface)
+                        .border(1.dp, JarvisBorderMuted, CutCornerShape(4.dp))
+                        .padding(8.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "GITHUB REPOSITORY: $cleanRepo",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisCyanLight,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp
+                            )
+                        )
+                        Text(
+                            text = if (updateInfo?.downloadApkUrl != null) {
+                                "APK Ready: ${updateInfo.latestVersion} (${String.format(java.util.Locale.US, "%.1f", updateInfo.apkSizeMb)} MB)"
+                            } else if (updateError != null) {
+                                "Status: $updateError"
+                            } else {
+                                "Push to GitHub via AI Studio Settings -> Push to GitHub to auto-publish the APK to Releases."
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisTextSecondary,
+                                fontSize = 9.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Action Buttons for APK
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(directApkUrl))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Opening $releasesPageUrl...", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = JarvisGold,
+                            contentColor = JarvisDarkBg
+                        ),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "DOWNLOAD APK", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = onCheckRelease,
+                        enabled = !isCheckingUpdate,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisCyanLight),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                color = JarvisCyanLight,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "SYNC GITHUB", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releasesPageUrl)))
+                            } catch (_: Exception) {
+                                onCopy("GitHub Releases URL", releasesPageUrl)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisGoldLight),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "GITHUB RELEASES", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onCopy("Direct APK Link", directApkUrl)
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisCyanLight),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "COPY APK URL", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         HudCard(
             borderColor = JarvisCyan,
             modifier = Modifier.fillMaxWidth()
@@ -637,7 +852,7 @@ private fun AndroidPlatformSection(
                         Icon(imageVector = Icons.Default.PhoneAndroid, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "ANDROID MOBILE & TABLET (APK / AAB)",
+                            text = "SIDELOAD & INSTALLATION OPTIONS",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 color = JarvisCyanLight,
                                 fontWeight = FontWeight.Bold,
@@ -651,13 +866,6 @@ private fun AndroidPlatformSection(
                         style = MaterialTheme.typography.labelSmall.copy(color = JarvisGoldLight, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Download the standalone Universal APK for phones, tablets, foldables, and car consoles running Android 7.0 to Android 16.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextSecondary, fontSize = 11.sp)
-                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -678,7 +886,7 @@ private fun AndroidPlatformSection(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 MethodCard(
-                    title = "OPTION 2: Direct Phone Download",
+                    title = "OPTION 2: Direct Phone Browser Download",
                     badge = "NO PC REQUIRED",
                     badgeColor = JarvisGold,
                     description = "Open Google AI Studio on your mobile browser, click the settings menu -> 'Export APK', download the .apk file, and tap 'Install'."
@@ -687,6 +895,119 @@ private fun AndroidPlatformSection(
                     CodeBlockWithCopy(
                         code = packageInfo,
                         label = "Android Package Telemetry",
+                        onCopy = onCopy
+                    )
+                }
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------------------------------------------
+// GOOGLE TV & ANDROID TV & GOOGLE HOME SECTION
+// -------------------------------------------------------------------------------------------------
+@Composable
+private fun GoogleTvHomePlatformSection(
+    onCopy: (String, String) -> Unit,
+    onShare: (String, String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HudCard(
+            borderColor = JarvisGold,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.Tv, contentDescription = null, tint = JarvisGold, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "GOOGLE TV & ANDROID TV INSTALLATION",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CutCornerShape(4.dp))
+                            .background(JarvisGreen.copy(alpha = 0.2f))
+                            .border(1.dp, JarvisGreen, CutCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "BIG SCREEN READY",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Transform your living room TV into Tony Stark's Command Center. J.A.R.V.I.S. is optimized for Google TV, Android TV, and Chromecast with responsive widescreen layouts and directional remote support.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // TV Installation Method 1: Downloader App / Send Files to TV
+                MethodCard(
+                    title = "METHOD 1: Install via 'Send Files to TV' or 'Downloader'",
+                    badge = "EASIEST FOR TV",
+                    badgeColor = JarvisGold,
+                    description = "Install directly from your Android phone or TV browser without cables:"
+                ) {
+                    val tvGuide = "1. Install 'Send Files to TV' from Google Play on both your phone and Android TV.\n2. In JARVIS on your phone, export or download the APK.\n3. Send the APK to your TV using Send Files to TV.\n4. On TV, open 'File Commander' or any TV file manager and click the APK to install.\n5. Launch J.A.R.V.I.S. using your TV remote!"
+                    CodeBlockWithCopy(
+                        code = tvGuide,
+                        label = "TV Sideload Guide",
+                        onCopy = onCopy
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // TV Installation Method 2: Wireless ADB Install to TV IP
+                MethodCard(
+                    title = "METHOD 2: Wireless ADB Direct Install to TV",
+                    badge = "NETWORK ADB",
+                    badgeColor = JarvisCyan,
+                    description = "Install remotely over Wi-Fi directly to your TV's IP address:"
+                ) {
+                    val tvAdbCmd = "# 1. On your Google TV: Settings -> System -> About -> Click 'Android TV OS build' 7 times\n# 2. Settings -> System -> Developer Options -> Enable 'Network Debugging'\n# 3. From PC or Phone terminal on same Wi-Fi:\nadb connect <TV_IP_ADDRESS>:5555\nadb install -r app-release.apk\nadb shell monkey -p com.aistudio.jarvis.k7x9qp 1"
+                    CodeBlockWithCopy(
+                        code = tvAdbCmd,
+                        label = "Wireless TV ADB Commands",
+                        onCopy = onCopy
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Google Home Integration Guide
+                MethodCard(
+                    title = "GOOGLE HOME & NEST INTEGRATION",
+                    badge = "VOICE AUTOMATION",
+                    badgeColor = JarvisGreen,
+                    description = "Connect J.A.R.V.I.S. with Google Home and Nest smart speakers:"
+                ) {
+                    val homeIntegration = "1. In J.A.R.V.I.S., open 'SMART HOME' tab -> 'GOOGLE HOME // NEST GRID'.\n2. Use 'BROADCAST TO HOME' to relay speech announcements through all Nest Hubs.\n3. Configure Home Assistant or Webhook relay in Settings -> Section 4 to map Google Home devices.\n4. Say: 'Hey Google, tell Jarvis to turn on lights' or 'Jarvis, turn on TV'!"
+                    CodeBlockWithCopy(
+                        code = homeIntegration,
+                        label = "Google Home Bridge Guide",
                         onCopy = onCopy
                     )
                 }
@@ -807,9 +1128,11 @@ private fun LauncherScriptsSection(
 // -------------------------------------------------------------------------------------------------
 @Composable
 private fun GitHubPlatformSection(
+    githubRepo: String,
     onCopy: (String, String) -> Unit,
     onShare: (String, String) -> Unit
 ) {
+    val cleanRepo = githubRepo.ifBlank { "pawatps080/jarvis-mark-lxxxv" }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HudCard(
             borderColor = JarvisCyan,
@@ -856,7 +1179,7 @@ private fun GitHubPlatformSection(
                     badgeColor = JarvisCyan,
                     description = "Execute the pre-configured deployment script bundled in the workspace root:"
                 ) {
-                    val scriptCmd = "# On Linux / macOS / Git Bash:\nchmod +x deploy-to-github.sh\n./deploy-to-github.sh https://github.com/USERNAME/jarvis-hud.git\n\n# On Windows Command Prompt:\ndeploy-to-github.bat https://github.com/USERNAME/jarvis-hud.git"
+                    val scriptCmd = "# On Linux / macOS / Git Bash:\nchmod +x deploy-to-github.sh\n./deploy-to-github.sh https://github.com/$cleanRepo.git\n\n# On Windows Command Prompt:\ndeploy-to-github.bat https://github.com/$cleanRepo.git"
                     CodeBlockWithCopy(
                         code = scriptCmd,
                         label = "One-Command Deploy Script",
@@ -873,7 +1196,7 @@ private fun GitHubPlatformSection(
                     badgeColor = JarvisGold,
                     description = "Run these commands in your project terminal to initialize and push to GitHub:"
                 ) {
-                    val gitCmds = "git init\ngit add .\ngit commit -m \"Deploy J.A.R.V.I.S. Mark LXXXV to GitHub\"\ngit branch -M main\ngit remote add origin https://github.com/USERNAME/jarvis-hud.git\ngit push -u origin main"
+                    val gitCmds = "git init\ngit add .\ngit commit -m \"Deploy J.A.R.V.I.S. Mark LXXXV to GitHub\"\ngit branch -M main\ngit remote add origin https://github.com/$cleanRepo.git\ngit push -u origin main"
                     CodeBlockWithCopy(
                         code = gitCmds,
                         label = "Git Push Commands",
@@ -911,6 +1234,23 @@ private fun GitHubPlatformSection(
                     CodeBlockWithCopy(
                         code = ciInfo,
                         label = "GitHub Actions Telemetry",
+                        onCopy = onCopy
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Option E: In-App OTA Updates
+                MethodCard(
+                    title = "OPTION 5: In-App OTA Updater (Settings Tab)",
+                    badge = "NEW OTA",
+                    badgeColor = JarvisGreen,
+                    description = "Users can check for and download releases directly inside the app without manual flashing:"
+                ) {
+                    val otaInfo = "1. Navigate to SETTINGS (or tap the gear icon in the top header).\n2. Set your repository: e.g. pawatps080/jarvis-mark-lxxxv\n3. Tap 'CHECK' to query GitHub Releases API in real-time.\n4. When a new tag/APK is found, download directly with one tap!"
+                    CodeBlockWithCopy(
+                        code = otaInfo,
+                        label = "OTA Update Guide",
                         onCopy = onCopy
                     )
                 }

@@ -37,8 +37,11 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -151,6 +154,9 @@ fun HudHeader(
     isCharging: Boolean = false,
     onBatteryClick: () -> Unit = {},
     onOpenDeployHub: () -> Unit = {},
+    onOpenApiSettings: () -> Unit = {},
+    hasCustomApiKey: Boolean = false,
+    hasUpdateAvailable: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "HeaderGlow")
@@ -333,6 +339,31 @@ fun HudHeader(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
+                // API Key & In-App Update Settings Quick Button
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CutCornerShape(4.dp))
+                        .background(if (hasUpdateAvailable) JarvisGold.copy(alpha = 0.25f) else JarvisSurface)
+                        .border(
+                            1.dp,
+                            if (hasUpdateAvailable) JarvisGold else if (hasCustomApiKey) JarvisCyan else JarvisBorderMuted,
+                            CutCornerShape(4.dp)
+                        )
+                        .clickable(onClick = onOpenApiSettings)
+                        .testTag("header_settings_btn"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasUpdateAvailable) Icons.Default.SystemUpdate else Icons.Default.Settings,
+                        contentDescription = "API Configuration & In-App Updates",
+                        tint = if (hasUpdateAvailable) JarvisGoldLight else if (hasCustomApiKey) JarvisCyanLight else JarvisCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
                 // Mute / Unmute Button
                 IconButton(
                     onClick = onToggleMute,
@@ -427,7 +458,8 @@ fun HudNavigationRow(
         "DIAGNOSTICS",
         "SCANNER",
         "PROTOCOLS",
-        "DEPLOY"
+        "DEPLOY",
+        "SETTINGS"
     )
 
     Row(

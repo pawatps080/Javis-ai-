@@ -227,14 +227,17 @@ fun HudCoreScreen(
             }
         }
 
-        // Quick Tactical Prompt Chips Row
+        // Quick Tactical Prompt Chips Row (AI & Smart Home Plugin)
         val quickPrompts = listOf(
+            "Turn on lights",
+            "Party Protocol",
+            "Brew espresso",
+            "Lock vault",
+            "Suit up",
+            "Ping bridge",
             "Bitcoin & Market Index",
-            "Atmospheric weather status",
-            "Mansion smart home report",
             "Suit status report",
-            "Run diagnostic check",
-            "Deploy Veronica"
+            "Run diagnostic check"
         )
 
         LazyRow(

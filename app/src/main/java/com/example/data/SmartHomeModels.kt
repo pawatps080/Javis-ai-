@@ -15,6 +15,70 @@ enum class LightingPreset(val label: String, val colorHex: Long) {
     WHITE_LAB("100% CLEAN ROOM", 0xFFFFFFFF)
 }
 
+enum class SmartHomePluginType(
+    val title: String,
+    val defaultEndpoint: String,
+    val description: String
+) {
+    HOME_ASSISTANT(
+        title = "Home Assistant REST Bridge",
+        defaultEndpoint = "http://homeassistant.local:8123",
+        description = "Connects to Home Assistant instance via Bearer token to control real lights, switches, covers & climate."
+    ),
+    WEBHOOK_IOT(
+        title = "HTTP Webhook / MQTT Gateway",
+        defaultEndpoint = "https://maker.ifttt.com/trigger/... or local relay",
+        description = "Dispatches lightweight JSON payloads to custom smart relays, Node-RED, or ESP32 controllers."
+    ),
+    STARK_MANSION_SIMULATOR(
+        title = "Stark Mansion Quantum Bus",
+        defaultEndpoint = "internal://stark-iot-bus.local",
+        description = "Integrated high-speed simulated mansion automation with zero network latency."
+    )
+}
+
+enum class PluginConnectionState(val label: String) {
+    CONNECTED("ONLINE // SYNCHRONIZED"),
+    CONNECTING("CONNECTING // HANDSHAKE..."),
+    OFFLINE("OFFLINE // BRIDGE UNREACHABLE"),
+    STANDBY("STANDBY // READY"),
+    UNCONFIGURED("UNCONFIGURED // SETUP REQUIRED")
+}
+
+data class SmartDeviceEntity(
+    val id: String,
+    val name: String,
+    val room: String,
+    val domain: String, // "light", "switch", "lock", "climate", "cover", "appliance"
+    val state: String, // "on", "off", "locked", "unlocked", "open", "closed", "21.5°C"
+    val isAvailable: Boolean = true,
+    val brightnessPercent: Int? = null,
+    val powerWatts: Int? = null,
+    val colorHex: Long? = null
+)
+
+data class SmartSceneProtocol(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val codePhrase: String,
+    val targetLighting: LightingPreset,
+    val targetDefense: SecurityDefenseMode,
+    val vaultLocked: Boolean,
+    val targetTempC: Float
+)
+
+data class SmartHomePluginConfig(
+    val type: SmartHomePluginType = SmartHomePluginType.HOME_ASSISTANT,
+    val baseUrl: String = "http://homeassistant.local:8123",
+    val token: String = "",
+    val webhookUrl: String = "",
+    val connectionState: PluginConnectionState = PluginConnectionState.STANDBY,
+    val latencyMs: Long? = null,
+    val lastSyncTimestamp: Long = 0L,
+    val errorMessage: String? = null
+)
+
 data class SmartHomeState(
     // Workshop Lighting
     val isLightOn: Boolean = true,
@@ -44,7 +108,10 @@ data class SmartHomeState(
 
     // Power Grid
     val mansionArcPowerKw: Float = 1450.8f,
-    val isPowerGridFeedbackOn: Boolean = true
+    val isPowerGridFeedbackOn: Boolean = true,
+
+    // Plugin Status
+    val activePluginConfig: SmartHomePluginConfig = SmartHomePluginConfig()
 )
 
 data class RealDeviceTelemetry(
