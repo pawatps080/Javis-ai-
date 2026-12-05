@@ -2,16 +2,20 @@ name: J.A.R.V.I.S. Multi-Platform Build & Deploy
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+    branches:
+      - '**'
+    tags:
+      - 'v*'
   pull_request:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create a GitHub Release with downloadable APKs'
+        description: 'Create a GitHub Release with downloadable APK & Windows EXE'
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -19,32 +23,40 @@ permissions:
 
 jobs:
   build:
-    name: Build APKs (Android, Windows WSA, Linux Waydroid)
+    name: Build Android APK (Mobile, Google TV, WSA, Linux)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
-          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK Licenses
+        run: |
+          ANDROID_SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$ANDROID_SDK" ]; then
+            SDKMANAGER=$(find "$ANDROID_SDK/cmdline-tools" -name "sdkmanager" 2>/dev/null | head -n 1 || true)
+            if [ -n "$SDKMANAGER" ]; then
+              yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            fi
+          fi
 
       - name: Configure Environment & Secrets
         run: |
-          if [ -f ".env.example" ] && [ ! -f ".env" ]; then
+          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
+            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" > .env
+          elif [ -f ".env.example" ] && [ ! -f ".env" ]; then
             cp .env.example .env
           elif [ ! -f ".env" ]; then
             touch .env
-          fi
-          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
-            echo "" >> .env
-            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
           fi
 
       - name: Restore Debug Keystore
@@ -53,11 +65,13 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Make Gradlew Executable
-        run: chmod +x gradlew
+      - name: Prepare Gradle Wrapper
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Run Unit Tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
@@ -72,44 +86,95 @@ jobs:
             exit 1
           fi
           cp "$APK_PATH" release-bundle/jarvis-mark-lxxxv-universal.apk
-          cp download-and-install-windows.bat release-bundle/
-          cp install-windows.ps1 release-bundle/
-          cp install-linux.sh release-bundle/
-          cp jarvis-hud.desktop release-bundle/
-          cp CROSS_PLATFORM_SETUP.md release-bundle/
+          cp download-and-install-windows.bat release-bundle/ 2>/dev/null || true
+          cp install-windows.ps1 release-bundle/ 2>/dev/null || true
+          cp install-linux.sh release-bundle/ 2>/dev/null || true
+          cp jarvis-hud.desktop release-bundle/ 2>/dev/null || true
+          cp CROSS_PLATFORM_SETUP.md release-bundle/ 2>/dev/null || true
           ls -lh release-bundle/
 
-      - name: Upload APK & Scripts Artifact
+      - name: Upload Android APK & Scripts Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-multiplatform-bundle
+          name: jarvis-android-bundle
           path: release-bundle/
           retention-days: 30
 
-      - name: Create GitHub Release with APK
-        if: github.event_name != 'pull_request'
+  build-windows-exe:
+    name: Build Windows PC (.exe)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Standalone Windows EXE
+        run: |
+          dotnet publish windows-desktop/JarvisDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o release-windows
+          dir release-windows
+
+      - name: Upload Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-windows-exe
+          path: release-windows/JARVIS-Mark-LXXXV-PC.exe
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release (APK + Windows EXE)
+    needs: [build, build-windows-exe]
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Android Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: jarvis-android-bundle
+          path: final-release
+
+      - name: Download Windows EXE
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: jarvis-windows-exe
+          path: final-release
+
+      - name: List Release Files
+        run: ls -lh final-release/
+
+      - name: Create GitHub Release with APK & EXE
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
           make_latest: true
+          fail_on_unmatched_files: false
           files: |
-            release-bundle/jarvis-mark-lxxxv-universal.apk
-            release-bundle/download-and-install-windows.bat
-            release-bundle/install-windows.ps1
-            release-bundle/install-linux.sh
-            release-bundle/jarvis-hud.desktop
-            release-bundle/CROSS_PLATFORM_SETUP.md
+            final-release/jarvis-mark-lxxxv-universal.apk
+            final-release/JARVIS-Mark-LXXXV-PC.exe
+            final-release/download-and-install-windows.bat
+            final-release/install-windows.ps1
+            final-release/install-linux.sh
+            final-release/jarvis-hud.desktop
+            final-release/CROSS_PLATFORM_SETUP.md
           name: J.A.R.V.I.S. Mark LXXXV ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number) }}
           draft: false
           prerelease: false
           body: |
-            ## J.A.R.V.I.S. Mark LXXXV - Stark Industries Multi-Platform Edition
-            
-            Autonomous holographic HUD assistant powered by Gemini Flash Voice AI.
-            
+            ## J.A.R.V.I.S. Mark LXXXV - Mobile & Windows PC Edition
+
+            Autonomous holographic HUD assistant powered by Gemini Flash AI.
+
             ### Download Options:
-            - **Android (Phone / Tablet / Foldable)**: Download `jarvis-mark-lxxxv-universal.apk` and tap to install (or `adb install -r jarvis-mark-lxxxv-universal.apk`).
-            - **Windows 10 / 11 (PC Desktop)**: Download the APK and run `install-windows.ps1` or `download-and-install-windows.bat` (supports WSA and PC emulators like BlueStacks 5 / LDPlayer 9).
-            - **Linux (Ubuntu, Debian, Fedora, Arch)**: Download the APK and run `install-linux.sh` (supports native Waydroid containers and ADB).
+            - **Mobile (Android Phone / Tablet / Google TV)**: Download `jarvis-mark-lxxxv-universal.apk` and tap to install.
+            - **Windows 10 / 11 PC (.exe)**: Download `JARVIS-Mark-LXXXV-PC.exe` and double-click to launch immediately (standalone executable, no extra install required).
+            - **Linux (Ubuntu, Debian, Fedora, Arch)**: Download `jarvis-mark-lxxxv-universal.apk` and run `install-linux.sh` (Waydroid / ADB).
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

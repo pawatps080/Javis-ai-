@@ -280,6 +280,7 @@ fun DeployHubScreen(
             TargetPlatform.WINDOWS -> {
                 item {
                     WindowsPlatformSection(
+                        githubRepo = githubRepo,
                         onCopy = { label, content -> copyToClipboard(label, content) },
                         onShare = { title, text -> shareInstructions(title, text) }
                     )
@@ -440,10 +441,104 @@ fun DeployHubScreen(
 // -------------------------------------------------------------------------------------------------
 @Composable
 private fun WindowsPlatformSection(
+    githubRepo: String,
     onCopy: (String, String) -> Unit,
     onShare: (String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val cleanRepo = githubRepo.ifBlank { "pawatps080/jarvis-mark-lxxxv" }
+    val windowsExeUrl = "https://github.com/$cleanRepo/releases/latest/download/JARVIS-Mark-LXXXV-PC.exe"
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Standalone Windows .EXE Hero Card
+        HudCard(
+            borderColor = JarvisGold,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = JarvisGold, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "WINDOWS PC STANDALONE (.EXE)",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CutCornerShape(4.dp))
+                            .background(JarvisGold.copy(alpha = 0.2f))
+                            .border(1.dp, JarvisGold, CutCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "WIN 10/11 x64 .EXE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = JarvisGoldLight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Native single-file Windows executable (JARVIS-Mark-LXXXV-PC.exe) with built-in Gemini AI terminal, British male voice synthesis, Smart Home / TV control, and Mobile WSA bridge. No emulator required.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(windowsExeUrl)))
+                            } catch (_: Exception) {
+                                onCopy("Windows EXE URL", windowsExeUrl)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = JarvisGold,
+                            contentColor = JarvisDarkBg
+                        ),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "DOWNLOAD .EXE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = { onCopy("Windows EXE URL", windowsExeUrl) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisCyanLight),
+                        shape = CutCornerShape(4.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(text = "COPY .EXE LINK", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         HudCard(
             borderColor = JarvisCyan,
             modifier = Modifier.fillMaxWidth()
@@ -458,7 +553,7 @@ private fun WindowsPlatformSection(
                         Icon(imageVector = Icons.Default.DesktopWindows, contentDescription = null, tint = JarvisCyan, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "WINDOWS 10 & 11 PC INSTALLATION",
+                            text = "WINDOWS 10 & 11 PC (MOBILE EMULATION)",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 color = JarvisCyanLight,
                                 fontWeight = FontWeight.Bold,
@@ -476,7 +571,7 @@ private fun WindowsPlatformSection(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Execute J.A.R.V.I.S. on Windows PC in windowed or fullscreen holographic desktop mode. Three proven options are available:",
+                    text = "Or run the full Android Mobile HUD on your Windows PC:",
                     style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextSecondary, fontSize = 11.sp)
                 )
 
@@ -834,6 +929,27 @@ private fun AndroidPlatformSection(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(text = "COPY APK URL", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Direct Windows PC .exe Download Shortcut right inside the Download Center
+                val windowsExeUrl = "https://github.com/$cleanRepo/releases/latest/download/JARVIS-Mark-LXXXV-PC.exe"
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(windowsExeUrl)))
+                        } catch (_: Exception) {
+                            onCopy("Windows PC EXE Link", windowsExeUrl)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = JarvisGoldLight),
+                    shape = CutCornerShape(4.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.DesktopWindows, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "DOWNLOAD WINDOWS PC VERSION (.EXE)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

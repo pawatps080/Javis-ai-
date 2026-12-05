@@ -245,7 +245,12 @@ fun HudHeader(
             }
 
             // Quick Control Action Icons + Battery Indicator
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .horizontalScroll(rememberScrollState())
+            ) {
                 // Real Battery Indicator Pill
                 Box(
                     modifier = Modifier

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.shape.CircleShape
@@ -171,12 +172,16 @@ fun JarvisApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(JarvisDarkBg)
+                .background(JarvisDarkBg),
+            contentAlignment = Alignment.TopCenter
         ) {
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "hud_tab_switch"
+                label = "hud_tab_switch",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 900.dp)
             ) { targetTab ->
                 when (targetTab) {
                     0 -> HudCoreScreen(
