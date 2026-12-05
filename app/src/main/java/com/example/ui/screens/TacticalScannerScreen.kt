@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -171,7 +173,8 @@ fun TacticalScannerScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(240.dp)
+                            .aspectRatio(16f / 9f)
+                            .heightIn(min = 180.dp, max = 360.dp)
                             .clip(CutCornerShape(8.dp))
                             .background(JarvisSurface)
                             .border(1.dp, JarvisBorderMuted, CutCornerShape(8.dp)),

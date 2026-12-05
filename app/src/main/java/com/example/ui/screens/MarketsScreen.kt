@@ -7,12 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -96,52 +100,56 @@ fun MarketsScreen(
 
     val activeHeroAsset = selectedAssetForDetail ?: marketAssets.firstOrNull()
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(JarvisDarkBg)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
             .testTag("markets_screen")
     ) {
-        // Top Ticker Header Banner
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        val isWide = maxWidth >= 760.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.CurrencyBitcoin,
-                        contentDescription = "Market Icon",
-                        tint = JarvisGold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CurrencyBitcoin,
+                            contentDescription = "Market Icon",
+                            tint = JarvisGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "GLOBAL FINANCIAL & CRYPTO MATRIX",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = JarvisCyanLight,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                fontSize = 14.sp
+                            )
+                        )
+                    }
                     Text(
-                        text = "GLOBAL FINANCIAL & CRYPTO MATRIX",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            color = JarvisCyanLight,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            fontSize = 14.sp
+                        text = "STARK QUANTUM SATELLITE FEED // REAL-TIME TELEMETRY",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = JarvisGoldLight,
+                            fontSize = 9.sp
                         )
                     )
                 }
-                Text(
-                    text = "STARK QUANTUM SATELLITE FEED // REAL-TIME TELEMETRY",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = JarvisGoldLight,
-                        fontSize = 9.sp
-                    )
-                )
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = { viewModel.refreshMarketData() },
                     modifier = Modifier
-                        .size(34.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("refresh_markets_btn")
                 ) {
                     Icon(
@@ -151,107 +159,213 @@ fun MarketsScreen(
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-        // Hero Asset Sparkline Chart Card
-        if (activeHeroAsset != null) {
-            HeroMarketChartCard(
-                asset = activeHeroAsset,
-                onAskJarvis = {
-                    viewModel.sendUserMessage("Jarvis, provide a comprehensive market analysis and projection for ${activeHeroAsset.name} (${activeHeroAsset.symbol}).")
-                    viewModel.setTab(0)
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Search Bar & Query Input
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("market_search_input"),
-            placeholder = {
-                Text(
-                    text = "Search Bitcoin, S&P 500, NASDAQ, Solana...",
-                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextMuted)
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search",
-                    tint = JarvisCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            singleLine = true,
-            shape = CutCornerShape(6.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = JarvisCyan,
-                unfocusedBorderColor = JarvisBorderMuted,
-                focusedContainerColor = JarvisSurface,
-                unfocusedContainerColor = JarvisSurface,
-                focusedTextColor = JarvisTextPrimary,
-                unfocusedTextColor = JarvisTextPrimary
-            )
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Category Filter Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MarketCategory.entries.forEach { category ->
-                val isSelected = selectedCategory == category
-                Box(
-                    modifier = Modifier
-                        .clip(CutCornerShape(4.dp))
-                        .background(if (isSelected) JarvisCyan.copy(alpha = 0.25f) else JarvisSurface)
-                        .border(
-                            1.dp,
-                            if (isSelected) JarvisCyan else JarvisBorderMuted,
-                            CutCornerShape(4.dp)
-                        )
-                        .clickable { viewModel.setMarketCategory(category) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("filter_tab_${category.name.lowercase()}")
+            if (isWide) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = category.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isSelected) JarvisCyanLight else JarvisTextSecondary,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 10.sp
+                    Column(
+                        modifier = Modifier.weight(0.45f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (activeHeroAsset != null) {
+                            HeroMarketChartCard(
+                                asset = activeHeroAsset,
+                                onAskJarvis = {
+                                    viewModel.sendUserMessage("Provide a market analysis for ${activeHeroAsset.name} (${activeHeroAsset.symbol}).")
+                                    viewModel.setTab(0)
+                                }
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(0.55f).fillMaxHeight()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("market_search_input"),
+                            placeholder = {
+                                Text(
+                                    text = "Search Bitcoin, S&P 500, NASDAQ, Solana...",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextMuted)
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = JarvisCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            singleLine = true,
+                            shape = CutCornerShape(6.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = JarvisCyan,
+                                unfocusedBorderColor = JarvisBorderMuted,
+                                focusedContainerColor = JarvisSurface,
+                                unfocusedContainerColor = JarvisSurface,
+                                focusedTextColor = JarvisTextPrimary,
+                                unfocusedTextColor = JarvisTextPrimary
+                            )
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MarketCategory.entries.forEach { category ->
+                                val isSelected = selectedCategory == category
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 40.dp)
+                                        .clip(CutCornerShape(4.dp))
+                                        .background(if (isSelected) JarvisCyan.copy(alpha = 0.25f) else JarvisSurface)
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) JarvisCyan else JarvisBorderMuted,
+                                            CutCornerShape(4.dp)
+                                        )
+                                        .clickable { viewModel.setMarketCategory(category) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .testTag("filter_tab_${category.name.lowercase()}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = category.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = if (isSelected) JarvisCyanLight else JarvisTextSecondary,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 10.sp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(filteredAssets, key = { it.symbol }) { asset ->
+                                MarketAssetRow(
+                                    asset = asset,
+                                    isSelected = activeHeroAsset?.symbol == asset.symbol,
+                                    onClick = { selectedAssetForDetail = asset }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (activeHeroAsset != null) {
+                    HeroMarketChartCard(
+                        asset = activeHeroAsset,
+                        onAskJarvis = {
+                            viewModel.sendUserMessage("Provide a market analysis for ${activeHeroAsset.name} (${activeHeroAsset.symbol}).")
+                            viewModel.setTab(0)
+                        }
                     )
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-        // Asset List
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(filteredAssets, key = { it.symbol }) { asset ->
-                MarketAssetRow(
-                    asset = asset,
-                    isSelected = activeHeroAsset?.symbol == asset.symbol,
-                    onClick = { selectedAssetForDetail = asset }
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("market_search_input"),
+                    placeholder = {
+                        Text(
+                            text = "Search Bitcoin, S&P 500, NASDAQ, Solana...",
+                            style = MaterialTheme.typography.bodySmall.copy(color = JarvisTextMuted)
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = JarvisCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    singleLine = true,
+                    shape = CutCornerShape(6.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = JarvisCyan,
+                        unfocusedBorderColor = JarvisBorderMuted,
+                        focusedContainerColor = JarvisSurface,
+                        unfocusedContainerColor = JarvisSurface,
+                        focusedTextColor = JarvisTextPrimary,
+                        unfocusedTextColor = JarvisTextPrimary
+                    )
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MarketCategory.entries.forEach { category ->
+                        val isSelected = selectedCategory == category
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 40.dp)
+                                .clip(CutCornerShape(4.dp))
+                                .background(if (isSelected) JarvisCyan.copy(alpha = 0.25f) else JarvisSurface)
+                                .border(
+                                    1.dp,
+                                    if (isSelected) JarvisCyan else JarvisBorderMuted,
+                                    CutCornerShape(4.dp)
+                                )
+                                .clickable { viewModel.setMarketCategory(category) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("filter_tab_${category.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = category.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (isSelected) JarvisCyanLight else JarvisTextSecondary,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 10.sp
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredAssets, key = { it.symbol }) { asset ->
+                        MarketAssetRow(
+                            asset = asset,
+                            isSelected = activeHeroAsset?.symbol == asset.symbol,
+                            onClick = { selectedAssetForDetail = asset }
+                        )
+                    }
+                }
             }
         }
     }

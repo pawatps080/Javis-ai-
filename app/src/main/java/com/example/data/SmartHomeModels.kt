@@ -15,57 +15,147 @@ enum class LightingPreset(val label: String, val colorHex: Long) {
     WHITE_LAB("100% CLEAN ROOM", 0xFFFFFFFF)
 }
 
+enum class LightScene(
+    val label: String,
+    val subtitle: String,
+    val brightnessPct: Int,
+    val colorTempKelvin: Int,
+    val colorHue: Float,
+    val colorSat: Float
+) {
+    MOVIE(
+        label = "Movie",
+        subtitle = "20% • Warm Amber",
+        brightnessPct = 20,
+        colorTempKelvin = 2400,
+        colorHue = 28f,
+        colorSat = 70f
+    ),
+    NIGHT(
+        label = "Night",
+        subtitle = "10% • Soft Glow",
+        brightnessPct = 10,
+        colorTempKelvin = 2000,
+        colorHue = 18f,
+        colorSat = 85f
+    ),
+    BRIGHT(
+        label = "Bright",
+        subtitle = "100% • Daylight",
+        brightnessPct = 100,
+        colorTempKelvin = 5200,
+        colorHue = 45f,
+        colorSat = 5f
+    )
+}
+
+enum class SmartHomeProvider(val label: String) {
+    GOOGLE_HOME("Google Home"),
+    HOME_ASSISTANT("Home Assistant"),
+    ANDROID_TV("Android TV")
+}
+
 enum class SmartHomePluginType(
     val title: String,
     val defaultEndpoint: String,
     val description: String
 ) {
     HOME_ASSISTANT(
-        title = "Home Assistant REST Bridge",
+        title = "Home Assistant",
         defaultEndpoint = "http://homeassistant.local:8123",
-        description = "Connects to Home Assistant instance via Bearer token to control real lights, switches, covers & climate."
+        description = "Optional local fallback connecting to Home Assistant REST API with your server URL and token."
     ),
     WEBHOOK_IOT(
-        title = "HTTP Webhook / MQTT Gateway",
-        defaultEndpoint = "https://maker.ifttt.com/trigger/... or local relay",
-        description = "Dispatches lightweight JSON payloads to custom smart relays, Node-RED, or ESP32 controllers."
-    ),
-    STARK_MANSION_SIMULATOR(
-        title = "Stark Mansion Quantum Bus",
-        defaultEndpoint = "internal://stark-iot-bus.local",
-        description = "Integrated high-speed simulated mansion automation with zero network latency."
+        title = "HTTP Webhook Gateway",
+        defaultEndpoint = "https://maker.ifttt.com/trigger/...",
+        description = "Dispatches JSON commands to custom webhooks, Node-RED, or ESP32 relays."
     )
 }
 
 enum class PluginConnectionState(val label: String) {
-    CONNECTED("ONLINE // SYNCHRONIZED"),
+    CONNECTED("CONNECTED // LIVE"),
     CONNECTING("CONNECTING // HANDSHAKE..."),
-    OFFLINE("OFFLINE // BRIDGE UNREACHABLE"),
+    OFFLINE("OFFLINE // UNREACHABLE"),
     STANDBY("STANDBY // READY"),
-    UNCONFIGURED("UNCONFIGURED // SETUP REQUIRED")
+    UNCONFIGURED("UNCONFIGURED // ENTER URL & TOKEN")
 }
+
+enum class GoogleHomeStatus(val label: String) {
+    DISCONNECTED("NOT CONNECTED"),
+    AUTHORIZING("WAITING FOR GOOGLE SIGN-IN..."),
+    CONNECTED("CONNECTED WITH GOOGLE"),
+    NEEDS_SETUP("CLOUD SETUP NEEDED"),
+    ERROR("CONNECTION ISSUE")
+}
+
+data class GoogleHomeState(
+    val status: GoogleHomeStatus = GoogleHomeStatus.DISCONNECTED,
+    val accountEmail: String? = null,
+    val accessToken: String = "",
+    val deviceAccessProjectId: String = "",
+    val appSha1Fingerprint: String = "",
+    val packageName: String = "com.aistudio.jarvis.k7x9qp",
+    val deviceCount: Int = 0,
+    val matterCommissionAvailable: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+enum class TvConnectionStatus(val label: String) {
+    DISCONNECTED("NOT CONNECTED"),
+    SCANNING("SCANNING WI-FI FOR TVs..."),
+    PAIRING_PIN_REQUIRED("ENTER TV PIN CODE"),
+    CONNECTING("CONNECTING TO TV..."),
+    CONNECTED("TV REMOTE CONNECTED"),
+    ERROR("TV CONNECTION FAILED")
+}
+
+data class DiscoveredTvDevice(
+    val name: String,
+    val host: String,
+    val port: Int = 6466,
+    val isPaired: Boolean = false
+)
+
+data class TvAppShortcut(
+    val label: String,
+    val deepLink: String
+)
+
+data class TvRemoteState(
+    val status: TvConnectionStatus = TvConnectionStatus.DISCONNECTED,
+    val discoveredTvs: List<DiscoveredTvDevice> = emptyList(),
+    val activeTv: DiscoveredTvDevice? = null,
+    val isPoweredOn: Boolean = true,
+    val isMuted: Boolean = false,
+    val volumeLevel: Int = 0,
+    val volumeMax: Int = 100,
+    val errorMessage: String? = null,
+    val lastActionMessage: String? = null
+)
 
 data class SmartDeviceEntity(
     val id: String,
     val name: String,
     val room: String,
-    val domain: String, // "light", "switch", "lock", "climate", "cover", "appliance"
-    val state: String, // "on", "off", "locked", "unlocked", "open", "closed", "21.5°C"
+    val domain: String, // "light", "switch", "media_player", "thermostat", "lock"
+    val state: String, // "on", "off", "playing", "paused", "idle", "unavailable", etc.
+    val provider: SmartHomeProvider = SmartHomeProvider.HOME_ASSISTANT,
     val isAvailable: Boolean = true,
     val brightnessPercent: Int? = null,
-    val powerWatts: Int? = null,
+    val supportsBrightness: Boolean = domain == "light",
+    val supportsColor: Boolean = false,
+    val supportsColorTemp: Boolean = false,
+    val colorHue: Float? = null,
+    val colorSaturation: Float? = null,
+    val colorTempKelvin: Int? = null,
+    val minColorTempKelvin: Int = 2000,
+    val maxColorTempKelvin: Int = 6500,
+    val volumePercent: Int? = null,
+    val isMuted: Boolean = false,
+    val source: String? = null,
+    val sourceList: List<String> = emptyList(),
     val colorHex: Long? = null
-)
-
-data class SmartSceneProtocol(
-    val id: String,
-    val name: String,
-    val subtitle: String,
-    val codePhrase: String,
-    val targetLighting: LightingPreset,
-    val targetDefense: SecurityDefenseMode,
-    val vaultLocked: Boolean,
-    val targetTempC: Float
 )
 
 data class SmartHomePluginConfig(
@@ -73,44 +163,19 @@ data class SmartHomePluginConfig(
     val baseUrl: String = "http://homeassistant.local:8123",
     val token: String = "",
     val webhookUrl: String = "",
-    val connectionState: PluginConnectionState = PluginConnectionState.STANDBY,
+    val connectionState: PluginConnectionState = PluginConnectionState.UNCONFIGURED,
     val latencyMs: Long? = null,
     val lastSyncTimestamp: Long = 0L,
     val errorMessage: String? = null
 )
 
 data class SmartHomeState(
-    // Workshop Lighting
-    val isLightOn: Boolean = true,
-    val lightingBrightness: Float = 0.85f,
+    val isLightOn: Boolean = false,
     val lightingPreset: LightingPreset = LightingPreset.ARC_CYAN,
-
-    // Security & Defense
     val defenseMode: SecurityDefenseMode = SecurityDefenseMode.PATROL_SWEEP,
-    val perimeterBreaches: Int = 0,
-
-    // Climate HVAC
-    val hvacActive: Boolean = true,
     val targetIndoorTempC: Float = 21.5f,
-    val airFiltrationQualityPercent: Int = 99,
-
-    // Armor Vault & Garage
     val isVaultLocked: Boolean = true,
     val isGarageDoorOpen: Boolean = false,
-
-    // Holographic Display Matrix
-    val isHologramActive: Boolean = true,
-    val hologramModel: String = "MARK_LXXXV_CHASSIS_3D",
-
-    // Coffee / Espresso
-    val isBrewingCoffee: Boolean = false,
-    val coffeeStatus: String = "STANDBY // STARK ROAST READY",
-
-    // Power Grid
-    val mansionArcPowerKw: Float = 1450.8f,
-    val isPowerGridFeedbackOn: Boolean = true,
-
-    // Plugin Status
     val activePluginConfig: SmartHomePluginConfig = SmartHomePluginConfig()
 )
 

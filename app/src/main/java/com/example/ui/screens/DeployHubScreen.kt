@@ -97,7 +97,6 @@ import com.example.ui.theme.JarvisSurface
 import com.example.ui.theme.JarvisTextMuted
 import com.example.ui.theme.JarvisTextPrimary
 import com.example.ui.theme.JarvisTextSecondary
-import com.example.util.HudSoundType
 
 enum class TargetPlatform(val title: String, val subtitle: String, val icon: ImageVector) {
     WINDOWS("WINDOWS 10/11", "PC DESKTOP / WSA / EMULATOR", Icons.Default.DesktopWindows),
@@ -126,12 +125,10 @@ fun DeployHubScreen(
         val clip = ClipData.newPlainText(label, content)
         clipboard.setPrimaryClip(clip)
         copiedItemMessage = "$label copied to clipboard"
-        viewModel.playHudSound(HudSoundType.TACTICAL_PING)
         Toast.makeText(context, "$label copied to clipboard", Toast.LENGTH_SHORT).show()
     }
 
     fun shareInstructions(title: String, text: String) {
-        viewModel.playHudSound(HudSoundType.BUTTON_TAP)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
@@ -245,7 +242,6 @@ fun DeployHubScreen(
                                 shape = CutCornerShape(6.dp)
                             )
                             .clickable {
-                                viewModel.playHudSound(HudSoundType.BUTTON_TAP)
                                 selectedPlatform = platform
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)

@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.JarvisPersona
+import com.example.ui.theme.JarvisCrimson
 import com.example.ui.theme.JarvisCyan
 import com.example.ui.theme.JarvisCyanDark
 import com.example.ui.theme.JarvisCyanGlow
@@ -44,7 +46,8 @@ import kotlin.math.sin
 @Composable
 fun ArcReactorVisualizer(
     modifier: Modifier = Modifier,
-    size: Dp = 240.dp,
+    size: Dp = 200.dp,
+    activePersona: JarvisPersona = JarvisPersona.JARVIS,
     isListening: Boolean = false,
     isSpeaking: Boolean = false,
     isThinking: Boolean = false,
@@ -53,7 +56,17 @@ fun ArcReactorVisualizer(
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "ArcReactorInfinite")
 
-    // Slow continuous rotations
+    val primaryColor = when (activePersona) {
+        JarvisPersona.JARVIS -> JarvisCyan
+        JarvisPersona.FRIDAY -> JarvisGoldLight
+        JarvisPersona.ULTRON -> JarvisCrimson
+    }
+    val secondaryColor = when (activePersona) {
+        JarvisPersona.JARVIS -> JarvisCyanLight
+        JarvisPersona.FRIDAY -> JarvisCyanLight
+        JarvisPersona.ULTRON -> JarvisGold
+    }
+
     val rotationOuter by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
@@ -112,16 +125,14 @@ fun ArcReactorVisualizer(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxRadius = (this.size.minDimension / 2f) * 0.95f
-            
-            // Dynamic boost factor based on audio/speaking
+
             val audioBoost = if (isSpeaking || isListening) (audioLevel * 0.4f) + 0.1f else 0f
             val dynamicCoreScale = (corePulse + audioBoost).coerceIn(0.8f, 1.5f)
 
-            // 1. Outer Hologram Glow Ring
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        JarvisCyan.copy(alpha = 0.25f * glowPulse),
+                        primaryColor.copy(alpha = 0.28f * glowPulse),
                         JarvisCyanGlow.copy(alpha = 0.1f * glowPulse),
                         Color.Transparent
                     ),
@@ -132,55 +143,55 @@ fun ArcReactorVisualizer(
                 center = center
             )
 
-            // 2. Outermost Segmented Telemetry Ring
             rotate(rotationOuter, pivot = center) {
-                drawOuterTelemetryRing(center, maxRadius)
+                drawOuterTelemetryRing(center, maxRadius, primaryColor, secondaryColor)
             }
 
-            // 3. Middle Segmented Stator Blades (Iron Man Arc Reactor Tri-sections & segments)
             rotate(rotationInner, pivot = center) {
-                drawArcSegments(center, maxRadius * 0.78f, isListening || isSpeaking)
+                drawArcSegments(center, maxRadius * 0.78f, isListening || isSpeaking, primaryColor)
             }
 
-            // 4. Equalizer / Waveform Energy Spikes (Reacting to audio & voice)
             drawEqualizerSpikes(
                 center = center,
                 radius = maxRadius * 0.62f,
                 isSpeaking = isSpeaking,
                 isListening = isListening,
                 audioLevel = audioLevel,
-                rotation = rotationOuter
+                rotation = rotationOuter,
+                spikeAccent = secondaryColor
             )
 
-            // 5. Inner Core Ring & Tech Ticks
             rotate(rotationOuter * 1.5f, pivot = center) {
-                drawInnerTicks(center, maxRadius * 0.45f)
+                drawInnerTicks(center, maxRadius * 0.45f, primaryColor)
             }
 
-            // 6. Central Arc Reactor Core Bulb (Vibrant glowing center with concentric rings)
             drawCoreCenter(
                 center = center,
                 coreRadius = maxRadius * 0.32f * dynamicCoreScale,
                 isListening = isListening,
-                isSpeaking = isSpeaking,
-                isThinking = isThinking
+                isThinking = isThinking,
+                primaryColor = primaryColor,
+                secondaryColor = secondaryColor
             )
         }
     }
 }
 
-private fun DrawScope.drawOuterTelemetryRing(center: Offset, radius: Float) {
-    // Thin outer track
+private fun DrawScope.drawOuterTelemetryRing(
+    center: Offset,
+    radius: Float,
+    primaryColor: Color,
+    secondaryColor: Color
+) {
     drawCircle(
-        color = JarvisCyan.copy(alpha = 0.35f),
+        color = primaryColor.copy(alpha = 0.35f),
         radius = radius,
         center = center,
         style = Stroke(width = 1.5.dp.toPx())
     )
 
-    // Segmented dashed track
     drawCircle(
-        color = JarvisCyanLight.copy(alpha = 0.8f),
+        color = secondaryColor.copy(alpha = 0.8f),
         radius = radius * 0.94f,
         center = center,
         style = Stroke(
@@ -189,7 +200,6 @@ private fun DrawScope.drawOuterTelemetryRing(center: Offset, radius: Float) {
         )
     )
 
-    // Four Cardinal Tech Corner Brackets
     val bracketRadius = radius * 0.98f
     for (angle in listOf(0f, 90f, 180f, 270f)) {
         val rad = angle * (PI / 180f)
@@ -203,15 +213,20 @@ private fun DrawScope.drawOuterTelemetryRing(center: Offset, radius: Float) {
     }
 }
 
-private fun DrawScope.drawArcSegments(center: Offset, radius: Float, isHighEnergy: Boolean) {
+private fun DrawScope.drawArcSegments(
+    center: Offset,
+    radius: Float,
+    isHighEnergy: Boolean,
+    primaryColor: Color
+) {
     val segmentCount = 10
     val sweepAngle = 24f
     val gapAngle = 12f
-    val strokeWidth = 8.dp.toPx()
+    val strokeWidth = (radius * 0.09f).coerceIn(4.dp.toPx(), 10.dp.toPx())
 
     for (i in 0 until segmentCount) {
         val startAngle = i * (sweepAngle + gapAngle)
-        val color = if (i % 3 == 0) JarvisGoldLight else JarvisCyan
+        val color = if (i % 3 == 0) JarvisGoldLight else primaryColor
 
         drawArc(
             color = color.copy(alpha = if (isHighEnergy) 0.95f else 0.75f),
@@ -224,9 +239,8 @@ private fun DrawScope.drawArcSegments(center: Offset, radius: Float, isHighEnerg
         )
     }
 
-    // Inner bounding thin ring
     drawCircle(
-        color = JarvisCyan.copy(alpha = 0.5f),
+        color = primaryColor.copy(alpha = 0.5f),
         radius = radius - strokeWidth,
         center = center,
         style = Stroke(width = 1.dp.toPx())
@@ -239,20 +253,21 @@ private fun DrawScope.drawEqualizerSpikes(
     isSpeaking: Boolean,
     isListening: Boolean,
     audioLevel: Float,
-    rotation: Float
+    rotation: Float,
+    spikeAccent: Color
 ) {
     val spikeCount = 24
+    val baseSpike = (radius * 0.16f).coerceIn(6.dp.toPx(), 14.dp.toPx())
     for (i in 0 until spikeCount) {
         val baseAngle = (i * (360f / spikeCount) + rotation) * (PI / 180f)
-        
-        // Compute dynamic height of spike
+
         val dynamicMultiplier = when {
             isSpeaking -> (sin(i * 1.5f + rotation * 0.1f) * 0.5f + 0.5f) * 0.8f + 0.2f
             isListening -> (audioLevel * 1.2f + (sin(i * 2f) * 0.2f)).coerceIn(0.1f, 1f)
             else -> 0.15f + (sin(i * 0.8f) * 0.08f)
         }
-        
-        val spikeLength = 12.dp.toPx() * (1f + dynamicMultiplier * 2.5f)
+
+        val spikeLength = baseSpike * (1f + dynamicMultiplier * 2.1f)
         val innerR = radius - (spikeLength / 2f)
         val outerR = radius + (spikeLength / 2f)
 
@@ -261,7 +276,7 @@ private fun DrawScope.drawEqualizerSpikes(
         val endX = center.x + outerR * cos(baseAngle).toFloat()
         val endY = center.y + outerR * sin(baseAngle).toFloat()
 
-        val spikeColor = if (isListening) JarvisGold else JarvisCyanLight
+        val spikeColor = if (isListening) JarvisGold else spikeAccent
 
         drawLine(
             color = spikeColor.copy(alpha = (0.4f + dynamicMultiplier * 0.6f).coerceIn(0.2f, 1f)),
@@ -273,9 +288,9 @@ private fun DrawScope.drawEqualizerSpikes(
     }
 }
 
-private fun DrawScope.drawInnerTicks(center: Offset, radius: Float) {
+private fun DrawScope.drawInnerTicks(center: Offset, radius: Float, primaryColor: Color) {
     drawCircle(
-        color = JarvisCyan.copy(alpha = 0.4f),
+        color = primaryColor.copy(alpha = 0.45f),
         radius = radius,
         center = center,
         style = Stroke(
@@ -284,7 +299,6 @@ private fun DrawScope.drawInnerTicks(center: Offset, radius: Float) {
         )
     )
 
-    // Inner triangle / triangular core anchor
     val triRadius = radius * 0.85f
     val points = listOf(
         Offset(center.x, center.y - triRadius),
@@ -294,7 +308,7 @@ private fun DrawScope.drawInnerTicks(center: Offset, radius: Float) {
     for (i in points.indices) {
         val next = points[(i + 1) % points.size]
         drawLine(
-            color = JarvisCyanDark.copy(alpha = 0.6f),
+            color = JarvisCyanDark.copy(alpha = 0.65f),
             start = points[i],
             end = next,
             strokeWidth = 1.5.dp.toPx()
@@ -306,16 +320,16 @@ private fun DrawScope.drawCoreCenter(
     center: Offset,
     coreRadius: Float,
     isListening: Boolean,
-    isSpeaking: Boolean,
-    isThinking: Boolean
+    isThinking: Boolean,
+    primaryColor: Color,
+    secondaryColor: Color
 ) {
     val coreColor = when {
         isListening -> JarvisGold
         isThinking -> JarvisGoldLight
-        else -> JarvisCyan
+        else -> primaryColor
     }
 
-    // Radial gradient core
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
@@ -331,16 +345,14 @@ private fun DrawScope.drawCoreCenter(
         center = center
     )
 
-    // Central bright dot
     drawCircle(
         color = Color.White,
         radius = coreRadius * 0.35f,
         center = center
     )
 
-    // Concentric core ring
     drawCircle(
-        color = JarvisCyanLight,
+        color = secondaryColor,
         radius = coreRadius * 0.7f,
         center = center,
         style = Stroke(width = 1.5.dp.toPx())

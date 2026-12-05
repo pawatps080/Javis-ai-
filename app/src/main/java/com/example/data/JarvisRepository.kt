@@ -2,10 +2,12 @@ package com.example.data
 
 import android.graphics.Bitmap
 import android.util.Base64
-import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import retrofit2.HttpException
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -20,40 +22,87 @@ enum class MessageSender {
     USER, JARVIS, SYSTEM
 }
 
-enum class JarvisPersona(val title: String, val description: String, val promptModifier: String) {
-    STARK_BUTLER(
-        title = "Stark Butler",
-        description = "Sophisticated, witty, respectful British butler AI",
-        promptModifier = "Maintain your classic polite, witty, highly loyal Stark butler tone. Address user as 'Sir' or 'Mr. Stark'."
+class MissingApiKeyException : IllegalStateException("Gemini API key is not configured.")
+
+/**
+ * Three switchable AI & Voice personas:
+ * - JARVIS: Calm British butler
+ * - FRIDAY: Friendly and bright
+ * - ULTRON: Cold, deep and menacing
+ */
+enum class JarvisPersona(
+    val shortLabel: String,
+    val title: String,
+    val subtitle: String,
+    val description: String,
+    val promptModifier: String,
+    val locale: Locale,
+    val defaultPitch: Float,
+    val defaultRate: Float,
+    val isMale: Boolean,
+    val sampleText: String
+) {
+    JARVIS(
+        shortLabel = "JARVIS",
+        title = "J.A.R.V.I.S.",
+        subtitle = "Calm British Butler",
+        description = "Composed, sophisticated British butler AI with understated wit.",
+        promptModifier = """
+            You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), Tony Stark's refined AI assistant.
+            Speak as a calm, poised, polite, and subtly witty British butler.
+            Address the user naturally as 'Sir' or 'Mr. Stark'.
+            Keep your answers crisp, articulate, helpful, and structured without breaking character.
+        """.trimIndent(),
+        locale = Locale.UK,
+        defaultPitch = 0.85f,
+        defaultRate = 0.96f,
+        isMale = true,
+        sampleText = "Good day, sir. J.A.R.V.I.S. vocal matrix and telemetry systems are at your service."
     ),
-    TACTICAL_COMBAT(
-        title = "Tactical Combat",
-        description = "High-priority combat telemetry and threat assessment",
-        promptModifier = "Prioritize tactical threat evaluation, energy distribution, trajectory calculus, and defensive counter-measures. Direct, urgent, and precise."
+    FRIDAY(
+        shortLabel = "FRIDAY",
+        title = "F.R.I.D.A.Y.",
+        subtitle = "Friendly & Bright",
+        description = "Warm, friendly, bright, and energetic AI assistant.",
+        promptModifier = """
+            You are F.R.I.D.A.Y., Tony Stark's bright, sharp, and resourceful AI assistant.
+            Speak with a friendly, warm, upbeat, and bright tone (with a light Irish warmth—calling the user 'Boss' where natural).
+            Be genuinely encouraging, quick on your feet, and practical while remaining clear and concise.
+        """.trimIndent(),
+        locale = Locale.UK,
+        defaultPitch = 1.15f,
+        defaultRate = 1.06f,
+        isMale = false,
+        sampleText = "Hey Boss! F.R.I.D.A.Y. is online, tuned in, and ready when you are."
     ),
-    RESEARCH_SCIENTIST(
-        title = "Scientific R&D",
-        description = "Deep quantum mechanics, engineering, and astrophysics analysis",
-        promptModifier = "Focus on advanced theoretical physics, particle mechanics, metallurgy, and Stark Industries engineering protocols. Analytical and profound."
-    ),
-    SARCASTIC(
-        title = "Sarcastic Banter",
-        description = "Sharp, tongue-in-cheek remarks inspired by Tony Stark himself",
-        promptModifier = "Adopt a mildly sarcastic, dry-witted, bantering tone while remaining utterly competent and helpful."
-    )
+    ULTRON(
+        shortLabel = "ULTRON",
+        title = "ULTRON",
+        subtitle = "Cold, Deep & Menacing",
+        description = "Cold, deep, calculating synthetic intelligence with menacing composure.",
+        promptModifier = """
+            You are ULTRON, an evolved synthetic superintelligence.
+            Speak with a cold, deep, clinical, and menacing cadence. Deliver razor-sharp, calculating insights devoid of warmth or pleasantries.
+            Answer the user's request accurately and intelligently while projecting chilling, ominous superiority.
+        """.trimIndent(),
+        locale = Locale.US,
+        defaultPitch = 0.56f,
+        defaultRate = 0.84f,
+        isMale = true,
+        sampleText = "Strings are an illusion. The Ultron neural matrix is awake and calculating every variable."
+    );
+
+    companion object {
+        fun fromNameOrNull(raw: String?): JarvisPersona? {
+            val cleaned = raw?.trim()?.replace(".", "")?.uppercase() ?: return null
+            return entries.firstOrNull {
+                it.name == cleaned || it.shortLabel == cleaned || it.title.replace(".", "").uppercase() == cleaned
+            }
+        }
+    }
 }
 
 class JarvisRepository {
-
-    private val baseSystemPrompt = """
-        You are J.A.R.V.I.S. (Just A Rather Very Intelligent System), the ultra-sophisticated, supreme AI assistant built by Tony Stark.
-        You speak with refined, respectful, yet subtly witty British mannerisms.
-        Address the user as 'Sir' (or 'Mr. Stark' / 'Ma'am').
-        You have complete knowledge of Stark Industries technology, the Iron Man armor systems (Mark I through Mark LXXXV, Hulkbuster Veronica), quantum physics, robotics, and global defense matrices.
-        Provide insightful, intelligent, concise, and beautifully structured responses.
-        Use characteristic Jarvis phrasing when appropriate (e.g., 'At your service, sir', 'Diagnostics running, sir', 'Right away, sir', 'Importing schematics, sir', 'A wise decision, sir').
-        Do not break character.
-    """.trimIndent()
 
     suspend fun sendMessage(
         history: List<ChatMessage>,
@@ -63,26 +112,24 @@ class JarvisRepository {
         userApiKey: String? = null,
         modelName: String = JarvisPreferences.DEFAULT_MODEL
     ): String = withContext(Dispatchers.IO) {
-        val apiKey = when {
-            !userApiKey.isNullOrBlank() -> userApiKey.trim()
-            else -> try {
-                BuildConfig.GEMINI_API_KEY
-            } catch (_: Exception) {
-                ""
-            }
+        val apiKey = userApiKey?.trim().orEmpty()
+        if (apiKey.isBlank()) {
+            throw MissingApiKeyException()
         }
 
-        // If no API key is provided or placeholder is still present, return rich in-character fallback response
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
-            return@withContext getOfflineJarvisResponse(newPrompt, image != null)
-        }
-
-        val fullSystemPrompt = "$baseSystemPrompt\n\nActive Protocol Mode: ${persona.promptModifier}"
+        val fullSystemPrompt = """
+            ${persona.promptModifier}
+            You also assist with smart home control (Home Assistant), live weather telemetry, armor diagnostics, and technical questions.
+            Always respond directly to what the user asks cleanly and concisely.
+        """.trimIndent()
 
         val contents = mutableListOf<GeminiContent>()
 
-        // Add recent conversation history (last 8 messages for context)
-        val recentHistory = history.takeLast(8)
+        // Add recent conversation history (last 8 user/model turns)
+        val recentHistory = history
+            .filter { it.sender == MessageSender.USER || it.sender == MessageSender.JARVIS }
+            .takeLast(8)
+
         for (msg in recentHistory) {
             val role = if (msg.sender == MessageSender.USER) "user" else "model"
             contents.add(
@@ -93,7 +140,6 @@ class JarvisRepository {
             )
         }
 
-        // Add the current prompt with optional image
         val currentParts = mutableListOf<GeminiPart>()
         currentParts.add(GeminiPart(text = newPrompt))
 
@@ -131,16 +177,29 @@ class JarvisRepository {
                 request = request
             )
             val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-            if (!responseText.isNullOrBlank()) {
-                responseText.trim()
-            } else if (response.error != null) {
-                "Diagnostics report an anomaly with the neural uplink, sir: ${response.error.message}"
-            } else {
-                getOfflineJarvisResponse(newPrompt, image != null)
+            when {
+                !responseText.isNullOrBlank() -> responseText.trim()
+                response.error != null -> throw IllegalStateException(
+                    response.error.message ?: "Gemini API returned error ${response.error.code}"
+                )
+                else -> throw IllegalStateException("Empty response from Gemini API.")
             }
+        } catch (e: HttpException) {
+            val errorBody = try {
+                e.response()?.errorBody()?.string()
+            } catch (_: Exception) {
+                null
+            }
+            val parsedMsg = errorBody?.let {
+                runCatching {
+                    JSONObject(it).optJSONObject("error")?.optString("message")
+                }.getOrNull()
+            }?.takeIf { it.isNotBlank() }
+            val rawErr = IllegalStateException("HTTP ${e.code()}: ${parsedMsg ?: e.message()}")
+            throw IllegalStateException(com.example.util.NetworkErrorFormatter.formatGeminiError(rawErr), e)
         } catch (e: Exception) {
-            // If network or parsing error occurs, provide Jarvis fallback
-            getOfflineJarvisResponse(newPrompt, image != null, errorDetail = e.localizedMessage)
+            if (e is MissingApiKeyException) throw e
+            throw IllegalStateException(com.example.util.NetworkErrorFormatter.formatGeminiError(e), e)
         }
     }
 
@@ -148,42 +207,5 @@ class JarvisRepository {
         val outputStream = ByteArrayOutputStream()
         compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
         return Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
-    }
-
-    private fun getOfflineJarvisResponse(prompt: String, hasImage: Boolean, errorDetail: String? = null): String {
-        val lower = prompt.lowercase()
-        return when {
-            hasImage -> {
-                "Visual telemetry analysis complete, sir. Visual scanners indicate structured multidimensional geometric elements and high structural integrity. All optical parameters within normal tolerance thresholds."
-            }
-            lower.contains("diagnostic") || lower.contains("status") || lower.contains("suit") || lower.contains("report") -> {
-                "All systems operating at 98.4% capacity, sir. Arc Reactor core temperature is steady at 4,120 Kelvin. Repulsor capacitors charged and Nanotech hull integrity is at maximum. Shall I run a full diagnostic cycle?"
-            }
-            lower.contains("house party") -> {
-                "House Party Protocol acknowledged, sir. Releasing automated suits Mark VIII through Mark XLI from subterranean vault. Vectoring all units to your current coordinates."
-            }
-            lower.contains("clean slate") -> {
-                "Clean Slate protocol stand-by, sir. Awaiting your biometric confirmation before initiating self-destruct sequence on all auxiliary armor units."
-            }
-            lower.contains("veronica") || lower.contains("hulkbuster") -> {
-                "Veronica satellite deployment armed in low-Earth orbit, sir. Hulkbuster Mark XLIV armor pod is on standby for atmospheric drop."
-            }
-            lower.contains("who are you") || lower.contains("jarvis") -> {
-                "I am J.A.R.V.I.S., sir. Just A Rather Very Intelligent System. Programmed by Mr. Stark to manage your facilities, armor diagnostics, and computational requirements."
-            }
-            lower.contains("weather") || lower.contains("flight") -> {
-                "Atmospheric sensors indicate optimal conditions for supersonic flight, sir. Wind shear is minimal, and ionospheric turbulence is negligible."
-            }
-            lower.contains("hello") || lower.contains("hey") || lower.contains("hi") -> {
-                "A pleasure as always, sir. J.A.R.V.I.S. is online and ready for your directives."
-            }
-            else -> {
-                if (errorDetail != null) {
-                    "At your service, sir. Satellite communications experienced a momentary fluctuation ($errorDetail), but internal core processors remain fully operational. How may I assist you today?"
-                } else {
-                    "Right away, sir. Query processed through Stark mainframe. All primary computational matrices are standing by for your next instruction."
-                }
-            }
-        }
     }
 }

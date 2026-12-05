@@ -1,34 +1,33 @@
 package com.example.data
 
+import com.example.util.NetworkErrorFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Smart Home Plugin Dispatcher & Bridge.
+ * Smart Home Bridge for Home Assistant REST API & HTTP Webhooks (optional fallback).
  * Supports:
- * - Home Assistant REST API (Token-authenticated)
- * - HTTP Webhook / MQTT Gateway
- * - Stark Industries Quantum Bus Simulator
+ * - Connection verification (/api/)
+ * - Fetching real lights (with brightness/color/color temp), switches, and TVs (/api/states)
+ * - Dispatching service commands (/api/services/{domain}/{service})
  */
 class SmartHomePluginService {
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(4, TimeUnit.SECONDS)
-        .writeTimeout(4, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(6, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    /**
-     * Tests connectivity to the configured Smart Home bridge.
-     */
     suspend fun pingBridge(
         pluginType: SmartHomePluginType,
         baseUrl: String,
@@ -37,48 +36,40 @@ class SmartHomePluginService {
     ): Result<Long> = withContext(Dispatchers.IO) {
         val startNs = System.nanoTime()
         when (pluginType) {
-            SmartHomePluginType.STARK_MANSION_SIMULATOR -> {
-                // High-speed simulated Stark quantum bus
-                val latency = 8L + (Math.random() * 14).toLong()
-                Result.success(latency)
-            }
-
             SmartHomePluginType.HOME_ASSISTANT -> {
                 if (baseUrl.isBlank()) {
-                    return@withContext Result.failure(IllegalArgumentException("Home Assistant Base URL is empty"))
+                    return@withContext Result.failure(IllegalArgumentException("Enter your Home Assistant server URL first."))
                 }
-                val cleanUrl = baseUrl.trim().trimEnd('/') + "/api/"
+                if (token.isBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("Paste your Home Assistant Long-Lived Access Token first."))
+                }
+                val normalized = normalizeUrl(baseUrl)
+                val cleanUrl = "$normalized/api/"
                 try {
-                    val requestBuilder = Request.Builder()
+                    val request = Request.Builder()
                         .url(cleanUrl)
+                        .addHeader("Authorization", "Bearer ${token.trim()}")
                         .get()
+                        .build()
 
-                    if (token.isNotBlank()) {
-                        requestBuilder.addHeader("Authorization", "Bearer ${token.trim()}")
-                    }
-
-                    httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                    httpClient.newCall(request).execute().use { response ->
                         val durationMs = ((System.nanoTime() - startNs) / 1_000_000).coerceAtLeast(1L)
-                        if (response.isSuccessful || response.code == 401) {
-                            // 401 means bridge exists and responded, but token needs adjustment
-                            if (response.code == 401 && token.isBlank()) {
-                                Result.failure(IllegalStateException("Bridge detected, but Long-Lived Access Token is required"))
-                            } else {
-                                Result.success(durationMs)
-                            }
+                        if (response.isSuccessful) {
+                            Result.success(durationMs)
                         } else {
-                            Result.failure(IllegalStateException("HTTP ${response.code}: ${response.message}"))
+                            val err = IllegalStateException("HTTP ${response.code}: ${response.message}")
+                            Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(err)))
                         }
                     }
                 } catch (e: Exception) {
-                    Result.failure(e)
+                    Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(e), e))
                 }
             }
 
             SmartHomePluginType.WEBHOOK_IOT -> {
                 val url = webhookUrl.ifBlank { baseUrl }
                 if (url.isBlank()) {
-                    return@withContext Result.failure(IllegalArgumentException("Webhook endpoint URL is not configured"))
+                    return@withContext Result.failure(IllegalArgumentException("Enter a webhook URL first."))
                 }
                 try {
                     val testPayload = JSONObject().apply {
@@ -97,18 +88,150 @@ class SmartHomePluginService {
                         if (response.isSuccessful || response.code in 200..299) {
                             Result.success(durationMs)
                         } else {
-                            Result.failure(IllegalStateException("HTTP ${response.code} from Webhook: ${response.message}"))
+                            Result.failure(
+                                IllegalStateException("Webhook returned HTTP ${response.code}. Check the webhook URL and try again.")
+                            )
                         }
                     }
                 } catch (e: Exception) {
-                    Result.failure(e)
+                    Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(e), e))
                 }
             }
         }
     }
 
+    suspend fun fetchHomeAssistantEntities(
+        baseUrl: String,
+        token: String
+    ): Result<List<SmartDeviceEntity>> = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank() || token.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Enter your Home Assistant server URL and token first."))
+        }
+
+        val url = "${normalizeUrl(baseUrl)}/api/states"
+        try {
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer ${token.trim()}")
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val err = IllegalStateException("HTTP ${response.code}: ${response.message}")
+                    return@withContext Result.failure(
+                        IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(err))
+                    )
+                }
+
+                val body = response.body?.string() ?: "[]"
+                val array = JSONArray(body)
+                val supportedDomains = setOf("light", "switch", "media_player")
+                val parsed = mutableListOf<SmartDeviceEntity>()
+
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val entityId = item.optString("entity_id")
+                    val domain = entityId.substringBefore('.', "")
+                    if (domain !in supportedDomains) continue
+
+                    val state = item.optString("state", "unknown")
+                    val attrs = item.optJSONObject("attributes")
+                    val friendlyName = attrs?.optString("friendly_name")?.takeIf { it.isNotBlank() }
+                        ?: entityId.substringAfter('.').replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+                    val brightnessPct = if (domain == "light" && attrs?.has("brightness") == true) {
+                        ((attrs.optInt("brightness", 255) / 255f) * 100f).toInt().coerceIn(0, 100)
+                    } else null
+
+                    // Parse Home Assistant supported_color_modes for brightness, color (hs/rgb/xy), and color_temp
+                    val colorModes = mutableSetOf<String>()
+                    val modesArr = attrs?.optJSONArray("supported_color_modes")
+                    if (modesArr != null) {
+                        for (mIdx in 0 until modesArr.length()) {
+                            modesArr.optString(mIdx).takeIf { it.isNotBlank() }?.let { colorModes.add(it.lowercase()) }
+                        }
+                    }
+
+                    val hasColor = domain == "light" && (
+                        attrs?.has("hs_color") == true ||
+                            attrs?.has("rgb_color") == true ||
+                            colorModes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }
+                        )
+                    val hasColorTemp = domain == "light" && (
+                        attrs?.has("color_temp_kelvin") == true ||
+                            attrs?.has("color_temp") == true ||
+                            "color_temp" in colorModes
+                        )
+                    val hasBrightness = domain == "light" && (
+                        brightnessPct != null || hasColor || hasColorTemp || "brightness" in colorModes
+                        )
+
+                    val hsArray = attrs?.optJSONArray("hs_color")
+                    val hue = if (hsArray != null && hsArray.length() >= 1) hsArray.optDouble(0, 0.0).toFloat() else null
+                    val sat = if (hsArray != null && hsArray.length() >= 2) hsArray.optDouble(1, 100.0).toFloat() else null
+
+                    val colorTempKelvin = attrs?.optInt("color_temp_kelvin", 0)?.takeIf { it > 0 }
+                        ?: attrs?.optInt("color_temp", 0)?.takeIf { it > 0 }?.let { mireds ->
+                            (1_000_000 / mireds.coerceAtLeast(150)).coerceIn(2000, 6500)
+                        }
+                    val minKelvin = attrs?.optInt("min_color_temp_kelvin", 2000)?.takeIf { it in 1500..6000 } ?: 2000
+                    val maxKelvin = attrs?.optInt("max_color_temp_kelvin", 6500)?.takeIf { it in 3000..9000 } ?: 6500
+
+                    val volumePct = if (domain == "media_player" && attrs?.has("volume_level") == true) {
+                        (attrs.optDouble("volume_level", 0.5) * 100.0).toInt().coerceIn(0, 100)
+                    } else null
+
+                    val isMuted = attrs?.optBoolean("is_volume_muted", false) ?: false
+                    val currentSource = attrs?.optString("source")?.takeIf { it.isNotBlank() }
+                    val sourceList = mutableListOf<String>()
+                    val rawSources = attrs?.optJSONArray("source_list")
+                    if (rawSources != null) {
+                        for (sIdx in 0 until rawSources.length()) {
+                            rawSources.optString(sIdx).takeIf { it.isNotBlank() }?.let { sourceList.add(it) }
+                        }
+                    }
+
+                    val roomGuess = inferRoom(friendlyName, entityId, domain)
+
+                    parsed.add(
+                        SmartDeviceEntity(
+                            id = entityId,
+                            name = friendlyName,
+                            room = roomGuess,
+                            domain = domain,
+                            state = state,
+                            provider = SmartHomeProvider.HOME_ASSISTANT,
+                            isAvailable = state != "unavailable",
+                            brightnessPercent = brightnessPct,
+                            supportsBrightness = hasBrightness,
+                            supportsColor = hasColor,
+                            supportsColorTemp = hasColorTemp,
+                            colorHue = hue,
+                            colorSaturation = sat,
+                            colorTempKelvin = colorTempKelvin,
+                            minColorTempKelvin = minKelvin,
+                            maxColorTempKelvin = maxKelvin,
+                            volumePercent = volumePct,
+                            isMuted = isMuted,
+                            source = currentSource,
+                            sourceList = sourceList
+                        )
+                    )
+                }
+
+                val domainOrder = mapOf("light" to 0, "switch" to 1, "media_player" to 2)
+                parsed.sortWith(compareBy({ domainOrder[it.domain] ?: 9 }, { it.name.lowercase() }))
+
+                Result.success(parsed)
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(e), e))
+        }
+    }
+
     /**
-     * Dispatches a service command to the Smart Home Plugin.
+     * Dispatches a Home Assistant or Webhook service call.
      */
     suspend fun dispatchServiceCall(
         pluginType: SmartHomePluginType,
@@ -119,16 +242,13 @@ class SmartHomePluginService {
         service: String,
         entityId: String,
         parameters: Map<String, Any> = emptyMap()
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
         when (pluginType) {
-            SmartHomePluginType.STARK_MANSION_SIMULATOR -> {
-                // Instant execution on simulated Stark bus
-                true
-            }
-
             SmartHomePluginType.HOME_ASSISTANT -> {
-                if (baseUrl.isBlank()) return@withContext false
-                val endpoint = "${baseUrl.trim().trimEnd('/')}/api/services/$domain/$service"
+                if (baseUrl.isBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("Home Assistant URL is empty"))
+                }
+                val endpoint = "${normalizeUrl(baseUrl)}/api/services/$domain/$service"
                 try {
                     val json = JSONObject().apply {
                         put("entity_id", entityId)
@@ -144,16 +264,23 @@ class SmartHomePluginService {
                     }
 
                     httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                        response.isSuccessful
+                        if (response.isSuccessful) {
+                            Result.success(true)
+                        } else {
+                            val err = IllegalStateException("HTTP ${response.code}: ${response.message}")
+                            Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(err)))
+                        }
                     }
                 } catch (e: Exception) {
-                    false
+                    Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(e), e))
                 }
             }
 
             SmartHomePluginType.WEBHOOK_IOT -> {
                 val url = webhookUrl.ifBlank { baseUrl }
-                if (url.isBlank()) return@withContext false
+                if (url.isBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("Enter a webhook URL first."))
+                }
                 try {
                     val payload = JSONObject().apply {
                         put("domain", domain)
@@ -169,158 +296,42 @@ class SmartHomePluginService {
                         .build()
 
                     httpClient.newCall(request).execute().use { response ->
-                        response.isSuccessful
+                        if (response.isSuccessful) {
+                            Result.success(true)
+                        } else {
+                            Result.failure(
+                                IllegalStateException("Webhook returned HTTP ${response.code}. Check the webhook URL and try again.")
+                            )
+                        }
                     }
                 } catch (e: Exception) {
-                    false
+                    Result.failure(IllegalStateException(NetworkErrorFormatter.formatHomeAssistantError(e), e))
                 }
             }
         }
     }
 
-    /**
-     * Default Stark Mansion IoT Devices registered in J.A.R.V.I.S.
-     */
-    fun getDefaultEntities(): List<SmartDeviceEntity> {
-        return listOf(
-            SmartDeviceEntity(
-                id = "light.workshop_arc_neons",
-                name = "Arc Neon Overhead Matrix",
-                room = "Workshop",
-                domain = "light",
-                state = "on",
-                brightnessPercent = 90,
-                powerWatts = 180,
-                colorHex = 0xFF00E5FF
-            ),
-            SmartDeviceEntity(
-                id = "switch.holographic_display",
-                name = "3D Mark LXXXV Holo-Matrix",
-                room = "Workshop",
-                domain = "switch",
-                state = "on",
-                powerWatts = 420
-            ),
-            SmartDeviceEntity(
-                id = "lock.subterranean_vault",
-                name = "Subterranean Armor Vault",
-                room = "Armor Vault",
-                domain = "lock",
-                state = "locked"
-            ),
-            SmartDeviceEntity(
-                id = "cover.garage_hydraulic_gate",
-                name = "Sub-level Garage Roll Gate",
-                room = "Garage",
-                domain = "cover",
-                state = "closed"
-            ),
-            SmartDeviceEntity(
-                id = "climate.mansion_hvac",
-                name = "Mansion Quad-Zone HVAC",
-                room = "Living Quarters",
-                domain = "climate",
-                state = "21.5°C",
-                powerWatts = 1200
-            ),
-            SmartDeviceEntity(
-                id = "switch.stark_espresso_barista",
-                name = "Workshop Stark Barista",
-                room = "Workshop",
-                domain = "switch",
-                state = "standby",
-                powerWatts = 950
-            ),
-            SmartDeviceEntity(
-                id = "light.penthouse_ambient",
-                name = "Penthouse Horizon Hue Array",
-                room = "Penthouse",
-                domain = "light",
-                state = "on",
-                brightnessPercent = 70,
-                powerWatts = 120,
-                colorHex = 0xFFFFD700
-            ),
-            SmartDeviceEntity(
-                id = "switch.audi_etron_supercharger",
-                name = "Audi e-tron High-Amp Charger",
-                room = "Garage",
-                domain = "switch",
-                state = "charging",
-                powerWatts = 11000
-            ),
-            SmartDeviceEntity(
-                id = "media_player.living_room_google_tv",
-                name = "Stark Penthouse Google TV / Android TV",
-                room = "Living Quarters",
-                domain = "media_player",
-                state = "playing",
-                powerWatts = 145
-            ),
-            SmartDeviceEntity(
-                id = "media_player.google_nest_hub",
-                name = "Google Home Nest Hub Max",
-                room = "Workshop",
-                domain = "media_player",
-                state = "online",
-                powerWatts = 30
-            ),
-            SmartDeviceEntity(
-                id = "media_player.chromecast_ultra",
-                name = "Chromecast Ultra 4K Display Receiver",
-                room = "Garage",
-                domain = "media_player",
-                state = "standby",
-                powerWatts = 15
-            )
-        )
+    private fun normalizeUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
     }
 
-    /**
-     * Pre-programmed Stark Smart Home Protocol Scenes
-     */
-    fun getAvailableProtocols(): List<SmartSceneProtocol> {
-        return listOf(
-            SmartSceneProtocol(
-                id = "party_protocol",
-                name = "HOUSE PARTY PROTOCOL",
-                subtitle = "Disco arc pulsing, high-bass audio, subterranean garage unlocked",
-                codePhrase = "party protocol",
-                targetLighting = LightingPreset.STARK_GOLD,
-                targetDefense = SecurityDefenseMode.STANDBY,
-                vaultLocked = true,
-                targetTempC = 20.0f
-            ),
-            SmartSceneProtocol(
-                id = "suit_up_protocol",
-                name = "CLEAN ROOM / SUIT UP",
-                subtitle = "100% white lab luminescence, maximum HEPA filtration, vault unlocked",
-                codePhrase = "suit up",
-                targetLighting = LightingPreset.WHITE_LAB,
-                targetDefense = SecurityDefenseMode.ACTIVE_DEFENSE,
-                vaultLocked = false,
-                targetTempC = 19.5f
-            ),
-            SmartSceneProtocol(
-                id = "night_standby",
-                name = "NIGHT STEALTH STANDBY",
-                subtitle = "Dim purple stealth illumination, doors bolted, perimeter patrol engaged",
-                codePhrase = "night standby",
-                targetLighting = LightingPreset.STEALTH_DIM,
-                targetDefense = SecurityDefenseMode.PATROL_SWEEP,
-                vaultLocked = true,
-                targetTempC = 20.5f
-            ),
-            SmartSceneProtocol(
-                id = "code_black",
-                name = "CODE BLACK LOCKDOWN",
-                subtitle = "Crimson alert lighting, micro-repulsors armed, all blast gates sealed",
-                codePhrase = "lockdown",
-                targetLighting = LightingPreset.CRIMSON_MARK,
-                targetDefense = SecurityDefenseMode.LOCKDOWN,
-                vaultLocked = true,
-                targetTempC = 21.0f
-            )
-        )
+    private fun inferRoom(name: String, entityId: String, domain: String): String {
+        val lower = "$name $entityId".lowercase()
+        return when {
+            lower.contains("living") -> "Living Room"
+            lower.contains("bed") -> "Bedroom"
+            lower.contains("kitchen") -> "Kitchen"
+            lower.contains("office") || lower.contains("desk") -> "Office"
+            lower.contains("garage") -> "Garage"
+            lower.contains("hall") -> "Hallway"
+            lower.contains("bath") -> "Bathroom"
+            domain == "media_player" -> "TV & Media"
+            else -> domain.replaceFirstChar { it.uppercase() }
+        }
     }
 }
