@@ -36,18 +36,29 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK Licenses
+      - name: Install Android SDK 36.1 & Accept Licenses
         run: |
           ANDROID_SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using ANDROID_SDK=$ANDROID_SDK"
           if [ -n "$ANDROID_SDK" ]; then
-            SDKMANAGER=$(find "$ANDROID_SDK/cmdline-tools" -name "sdkmanager" 2>/dev/null | head -n 1 || true)
-            if [ -n "$SDKMANAGER" ]; then
-              yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            fi
+            mkdir -p "$ANDROID_SDK/licenses"
+            for hash in 24333f8a63b6825ea9c5514f83c2829b004d1fee d56f5187479451eabf01fb78af6dfcb131a6481e 8933bad161af4178b1185d1a37fbf41ea5269c55; do
+              grep -qxF "$hash" "$ANDROID_SDK/licenses/android-sdk-license" 2>/dev/null || echo "$hash" >> "$ANDROID_SDK/licenses/android-sdk-license"
+            done
+            grep -qxF "84831b9409646a918e30573bab4c9c91346d8abd" "$ANDROID_SDK/licenses/android-sdk-preview-license" 2>/dev/null || echo "84831b9409646a918e30573bab4c9c91346d8abd" >> "$ANDROID_SDK/licenses/android-sdk-preview-license"
+            grep -qxF "601085b94cd77f0b54ff86406957099ebe79c4d6" "$ANDROID_SDK/licenses/android-googletv-license" 2>/dev/null || echo "601085b94cd77f0b54ff86406957099ebe79c4d6" >> "$ANDROID_SDK/licenses/android-googletv-license"
           fi
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_SDK/cmdline-tools" -name "sdkmanager" 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Configure Environment & Secrets
         run: |
@@ -71,10 +82,10 @@ jobs:
           chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" --stacktrace
 
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
         continue-on-error: true
 
       - name: Prepare Multi-Platform Release Assets
