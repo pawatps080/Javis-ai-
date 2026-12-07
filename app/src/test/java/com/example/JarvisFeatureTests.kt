@@ -181,4 +181,18 @@ class JarvisFeatureTests {
         vm.executeTerminalCommand("clear")
         assertEquals(1, vm.terminalHistory.value.size)
     }
+
+    @Test
+    fun `device manager toggleFlashlight alternates state cleanly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val deviceManager = com.example.util.DeviceManager(app)
+        try {
+            assertTrue(deviceManager.toggleFlashlight())
+            assertTrue(deviceManager.deviceTelemetry.value.isFlashlightOn)
+            assertFalse(deviceManager.toggleFlashlight())
+            assertFalse(deviceManager.deviceTelemetry.value.isFlashlightOn)
+        } finally {
+            deviceManager.shutdown()
+        }
+    }
 }

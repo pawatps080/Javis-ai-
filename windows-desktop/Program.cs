@@ -17,6 +17,7 @@ namespace JarvisDesktop
         [STAThread]
         static void Main()
         {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new JarvisMainForm());
@@ -27,6 +28,7 @@ namespace JarvisDesktop
     {
         public string ApiKey { get; set; } = "";
         public string Model { get; set; } = "gemini-2.5-flash";
+        public string Persona { get; set; } = "JARVIS";
         public string GithubRepo { get; set; } = "pawatps080/jarvis-mark-lxxxv";
         public string SmartHomeUrl { get; set; } = "http://homeassistant.local:8123";
         public string SmartHomeToken { get; set; } = "";
@@ -51,6 +53,7 @@ namespace JarvisDesktop
         private readonly string _settingsPath;
         private DesktopSettings _settings;
         private object? _sapiVoice;
+        private Type? _sapiType;
         private bool _isBusy = false;
 
         // UI Controls
@@ -60,6 +63,7 @@ namespace JarvisDesktop
         private Button _muteBtn = null!;
         private TextBox _apiKeyBox = null!;
         private ComboBox _modelBox = null!;
+        private ComboBox _personaBox = null!;
         private TextBox _repoBox = null!;
         private TextBox _haUrlBox = null!;
         private TextBox _haTokenBox = null!;
@@ -70,6 +74,9 @@ namespace JarvisDesktop
 
         public JarvisMainForm()
         {
+            AutoScaleMode = AutoScaleMode.Dpi;
+            DoubleBuffered = true;
+
             string appDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "JarvisMarkLXXXV"
@@ -82,8 +89,9 @@ namespace JarvisDesktop
             BuildHudInterface();
             StartTelemetryTimer();
 
-            AppendChat("J.A.R.V.I.S.", "Good day, sir. Windows Mark LXXXV command console online. All desktop, mobile bridge, and smart home uplinks ready.", CyanLight);
-            Speak("Good day, sir. J.A.R.V.I.S. Mark Eighty-Five Windows command console is online.");
+            string activeName = GetPersonaDisplayName();
+            AppendChat(activeName, "Good day, sir. Windows Mark LXXXV command console online. Type 'help' for local commands or enter an AI query.", CyanLight);
+            Speak($"Good day, sir. {activeName} Windows command console is online.");
         }
 
         private DesktopSettings LoadSettings()
@@ -114,45 +122,76 @@ namespace JarvisDesktop
         {
             try
             {
-                Type? sapiType = Type.GetTypeFromProgID("SAPI.SpVoice");
-                if (sapiType != null)
+                _sapiType = Type.GetTypeFromProgID("SAPI.SpVoice");
+                if (_sapiType != null)
                 {
-                    _sapiVoice = Activator.CreateInstance(sapiType);
+                    _sapiVoice = Activator.CreateInstance(_sapiType);
                     if (_sapiVoice != null)
                     {
-                        sapiType.InvokeMember("Rate", BindingFlags.SetProperty, null, _sapiVoice, new object[] { 0 });
-                        sapiType.InvokeMember("Volume", BindingFlags.SetProperty, null, _sapiVoice, new object[] { 100 });
-                        // Prefer a British or Male voice if installed on Windows
-                        try
-                        {
-                            object? voices = sapiType.InvokeMember("GetVoices", BindingFlags.InvokeMethod, null, _sapiVoice, null);
-                            if (voices != null)
-                            {
-                                int count = Convert.ToInt32(voices.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, voices, null));
-                                for (int i = 0; i < count; i++)
-                                {
-                                    object? token = voices.GetType().InvokeMember("Item", BindingFlags.InvokeMethod, null, voices, new object[] { i });
-                                    if (token != null)
-                                    {
-                                        string desc = token.GetType().InvokeMember("GetDescription", BindingFlags.InvokeMethod, null, token, null)?.ToString() ?? "";
-                                        if (desc.Contains("George", StringComparison.OrdinalIgnoreCase) ||
-                                            desc.Contains("Daniel", StringComparison.OrdinalIgnoreCase) ||
-                                            desc.Contains("David", StringComparison.OrdinalIgnoreCase) ||
-                                            desc.Contains("British", StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            sapiType.InvokeMember("Voice", BindingFlags.SetProperty, null, _sapiVoice, new object[] { token });
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
+                        _sapiType.InvokeMember("Volume", BindingFlags.SetProperty, null, _sapiVoice, new object[] { 100 });
+                        ApplyVoicePersona();
                     }
                 }
             }
             catch { _sapiVoice = null; }
         }
+
+        private void ApplyVoicePersona()
+        {
+            if (_sapiType == null || _sapiVoice == null) return;
+            try
+            {
+                string persona = (_settings.Persona ?? "JARVIS").Trim().ToUpperInvariant();
+                int rate = persona switch
+                {
+                    "FRIDAY" => 1,
+                    "ULTRON" => -2,
+                    _ => 0
+                };
+                _sapiType.InvokeMember("Rate", BindingFlags.SetProperty, null, _sapiVoice, new object[] { rate });
+
+                object? voices = _sapiType.InvokeMember("GetVoices", BindingFlags.InvokeMethod, null, _sapiVoice, null);
+                if (voices == null) return;
+                int count = Convert.ToInt32(voices.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, voices, null));
+                for (int i = 0; i < count; i++)
+                {
+                    object? token = voices.GetType().InvokeMember("Item", BindingFlags.InvokeMethod, null, voices, new object[] { i });
+                    if (token == null) continue;
+                    string desc = token.GetType().InvokeMember("GetDescription", BindingFlags.InvokeMethod, null, token, null)?.ToString() ?? "";
+                    bool match = persona == "FRIDAY"
+                        ? (desc.Contains("Hazel", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Zira", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Sonia", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Susan", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Female", StringComparison.OrdinalIgnoreCase))
+                        : (desc.Contains("George", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Daniel", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("Ryan", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("David", StringComparison.OrdinalIgnoreCase) ||
+                           desc.Contains("British", StringComparison.OrdinalIgnoreCase));
+                    if (match)
+                    {
+                        _sapiType.InvokeMember("Voice", BindingFlags.SetProperty, null, _sapiVoice, new object[] { token });
+                        break;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private string GetPersonaDisplayName() => (_settings.Persona ?? "JARVIS").Trim().ToUpperInvariant() switch
+        {
+            "FRIDAY" => "F.R.I.D.A.Y.",
+            "ULTRON" => "ULTRON",
+            _ => "J.A.R.V.I.S."
+        };
+
+        private string GetPersonaSystemPrompt() => (_settings.Persona ?? "JARVIS").Trim().ToUpperInvariant() switch
+        {
+            "FRIDAY" => "You are F.R.I.D.A.Y., Tony Stark's sharp, friendly Irish AI assistant. Keep responses concise, helpful, and natural.",
+            "ULTRON" => "You are Ultron, an intensely analytical and menacing synthetic intelligence. Keep responses concise, cold, and commanding.",
+            _ => "You are J.A.R.V.I.S., Tony Stark's refined British AI butler. Keep responses concise, intelligent, and address the user as sir."
+        };
 
         private void Speak(string text)
         {
@@ -168,58 +207,75 @@ namespace JarvisDesktop
         private void BuildHudInterface()
         {
             Text = "J.A.R.V.I.S. MARK LXXXV — STARK INDUSTRIES PC COMMAND HUD";
-            Size = new Size(1060, 720);
-            MinimumSize = new Size(840, 580);
+            Size = new Size(1080, 740);
+            MinimumSize = new Size(820, 560);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = BgDark;
             ForeColor = TextPrimary;
             Font = new Font("Segoe UI", 9.5f);
 
-            // Top Header Banner
-            Panel header = new Panel
+            // Responsive 3-Column Header Banner (prevents DPI overlap/clipping)
+            TableLayoutPanel header = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                AutoSize = true,
+                MinimumSize = new Size(0, 68),
+                ColumnCount = 3,
+                RowCount = 1,
                 BackColor = BgPanel,
                 Padding = new Padding(16, 10, 16, 10)
             };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.Paint += (s, e) =>
             {
                 using var pen = new Pen(CyanAccent, 2);
                 e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
             };
 
+            FlowLayoutPanel brandStack = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                Margin = new Padding(0)
+            };
+
             Label titleLabel = new Label
             {
                 Text = "J.A.R.V.I.S.  MK-LXXXV",
-                Font = new Font("Consolas", 16f, FontStyle.Bold),
+                Font = new Font("Consolas", 15f, FontStyle.Bold),
                 ForeColor = CyanAccent,
                 AutoSize = true,
-                Location = new Point(16, 10)
+                Margin = new Padding(0)
             };
 
             Label subLabel = new Label
             {
                 Text = "STARK INDUSTRIES WINDOWS PC EDITION // GEMINI NEURAL CORE",
-                Font = new Font("Consolas", 8.5f, FontStyle.Bold),
+                Font = new Font("Consolas", 8f, FontStyle.Bold),
                 ForeColor = GoldAccent,
                 AutoSize = true,
-                Location = new Point(18, 40)
+                Margin = new Padding(0, 2, 0, 0)
             };
+            brandStack.Controls.Add(titleLabel);
+            brandStack.Controls.Add(subLabel);
 
             _arcTelemetryLabel = new Label
             {
-                Text = "ARC CORE: 98.4%  |  TEMP: 4135 K  |  STATUS: ONLINE",
-                Font = new Font("Consolas", 9f, FontStyle.Bold),
+                Text = "ARC CORE: 98.4%  |  TEMP: 4135 K  |  PC EXE: ACTIVE",
+                Font = new Font("Consolas", 8.5f, FontStyle.Bold),
                 ForeColor = GreenAccent,
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(560, 14)
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight,
+                Margin = new Padding(8, 0, 12, 0)
             };
 
-            _muteBtn = CreateHudButton(_settings.VoiceMuted ? "VOICE: MUTED" : "VOICE: ON", CyanAccent, 120, 30);
-            _muteBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _muteBtn.Location = new Point(900, 20);
+            _muteBtn = CreateHudButton(_settings.VoiceMuted ? "VOICE: MUTED" : "VOICE: ON", CyanAccent, 124, 34);
+            _muteBtn.Anchor = AnchorStyles.Right;
+            _muteBtn.Margin = new Padding(0, 6, 0, 6);
             _muteBtn.Click += (s, e) =>
             {
                 _settings.VoiceMuted = !_settings.VoiceMuted;
@@ -228,10 +284,9 @@ namespace JarvisDesktop
                 SaveSettings();
             };
 
-            header.Controls.Add(titleLabel);
-            header.Controls.Add(subLabel);
-            header.Controls.Add(_arcTelemetryLabel);
-            header.Controls.Add(_muteBtn);
+            header.Controls.Add(brandStack, 0, 0);
+            header.Controls.Add(_arcTelemetryLabel, 1, 0);
+            header.Controls.Add(_muteBtn, 2, 0);
 
             // Main Split Container (Left: AI Console, Right: Controls & Settings)
             TableLayoutPanel mainGrid = new TableLayoutPanel
@@ -350,6 +405,30 @@ namespace JarvisDesktop
             _modelBox.Text = _settings.Model;
             rightStack.Controls.Add(_modelBox);
 
+            rightStack.Controls.Add(FieldLabel("VOICE PERSONA:"));
+            _personaBox = new ComboBox
+            {
+                Width = 310,
+                BackColor = BgSurface,
+                ForeColor = TextPrimary,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Consolas", 9.5f)
+            };
+            _personaBox.Items.AddRange(new object[] { "JARVIS", "FRIDAY", "ULTRON" });
+            _personaBox.SelectedItem = (_settings.Persona ?? "JARVIS").ToUpperInvariant() switch
+            {
+                "FRIDAY" => "FRIDAY",
+                "ULTRON" => "ULTRON",
+                _ => "JARVIS"
+            };
+            _personaBox.SelectedIndexChanged += (s, e) =>
+            {
+                _settings.Persona = _personaBox.SelectedItem?.ToString() ?? "JARVIS";
+                ApplyVoicePersona();
+                SaveSettings();
+            };
+            rightStack.Controls.Add(_personaBox);
+
             rightStack.Controls.Add(FieldLabel("GITHUB REPO (OWNER/REPO):"));
             _repoBox = CreateTextBox(_settings.GithubRepo);
             rightStack.Controls.Add(_repoBox);
@@ -360,11 +439,13 @@ namespace JarvisDesktop
             {
                 _settings.ApiKey = _apiKeyBox.Text.Trim();
                 _settings.Model = _modelBox.Text.Trim();
+                _settings.Persona = _personaBox.SelectedItem?.ToString() ?? "JARVIS";
                 _settings.GithubRepo = _repoBox.Text.Trim();
                 _settings.SmartHomeUrl = _haUrlBox.Text.Trim();
                 _settings.SmartHomeToken = _haTokenBox.Text.Trim();
+                ApplyVoicePersona();
                 SaveSettings();
-                AppendChat("SYSTEM", "Configuration saved to Windows profile.", GreenAccent);
+                AppendChat("SYSTEM", $"Configuration saved ({GetPersonaDisplayName()} active).", GreenAccent);
                 Speak("Configuration saved, sir.");
             };
             rightStack.Controls.Add(saveApiBtn);
@@ -450,10 +531,15 @@ namespace JarvisDesktop
             _promptBox.Clear();
             AppendChat("YOU", prompt, GoldAccent);
 
+            if (await TryHandleLocalCommandAsync(prompt))
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(_settings.ApiKey))
             {
                 string msg = "Please enter your Gemini API Key in the right panel and click SAVE CONFIGURATION, sir.";
-                AppendChat("J.A.R.V.I.S.", msg, RedAccent);
+                AppendChat(GetPersonaDisplayName(), msg, RedAccent);
                 Speak(msg);
                 return;
             }
@@ -465,7 +551,7 @@ namespace JarvisDesktop
             try
             {
                 string reply = await CallGeminiAsync(prompt);
-                AppendChat("J.A.R.V.I.S.", reply, CyanLight);
+                AppendChat(GetPersonaDisplayName(), reply, CyanLight);
                 Speak(reply);
                 _statusLabel.Text = "RESPONSE SYNTHESIZED // ONLINE";
             }
@@ -482,16 +568,70 @@ namespace JarvisDesktop
             }
         }
 
+        private async Task<bool> TryHandleLocalCommandAsync(string prompt)
+        {
+            string cmd = prompt.Trim().ToLowerInvariant();
+            if (cmd == "help")
+            {
+                AppendChat("SYSTEM", "Local PC Commands:\n- help : Show this menu\n- time : Display local system clock\n- clear : Clear console log\n- voice jarvis | friday | ultron : Switch AI voice persona\n- lights on | lights off : Trigger Home Assistant lights\n- tv toggle : Toggle Living Room Google TV", CyanLight);
+                return true;
+            }
+            if (cmd == "time")
+            {
+                string nowStr = $"LOCAL SYSTEM CLOCK: {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+                AppendChat(GetPersonaDisplayName(), nowStr, CyanLight);
+                Speak($"It is {DateTime.Now:h:mm tt}.");
+                return true;
+            }
+            if (cmd == "clear")
+            {
+                _chatLog.Clear();
+                AppendChat("SYSTEM", "Terminal buffer cleared.", GreenAccent);
+                return true;
+            }
+            if (cmd.StartsWith("voice "))
+            {
+                string target = cmd.Substring(6).Trim().ToUpperInvariant();
+                if (target == "JARVIS" || target == "FRIDAY" || target == "ULTRON")
+                {
+                    _settings.Persona = target;
+                    _personaBox.SelectedItem = target;
+                    ApplyVoicePersona();
+                    SaveSettings();
+                    string active = GetPersonaDisplayName();
+                    AppendChat(active, $"{active} voice matrix engaged.", GreenAccent);
+                    Speak($"{active} voice matrix engaged.");
+                    return true;
+                }
+            }
+            if (cmd == "lights on")
+            {
+                await TriggerSmartHomeAsync("light", "turn_on", "light.workshop_arc_neons");
+                return true;
+            }
+            if (cmd == "lights off")
+            {
+                await TriggerSmartHomeAsync("light", "turn_off", "light.workshop_arc_neons");
+                return true;
+            }
+            if (cmd == "tv toggle")
+            {
+                await TriggerSmartHomeAsync("media_player", "toggle", "media_player.living_room_google_tv");
+                return true;
+            }
+            return false;
+        }
+
         private async Task<string> CallGeminiAsync(string prompt)
         {
-            string model = string.IsNullOrWhiteSpace(_settings.Model) ? "gemini-2.5-flash" : _settings.Model;
-            string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={_settings.ApiKey}";
+            string model = string.IsNullOrWhiteSpace(_settings.Model) ? "gemini-2.5-flash" : _settings.Model.Trim();
+            string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(_settings.ApiKey.Trim())}";
 
             var payload = new
             {
                 system_instruction = new
                 {
-                    parts = new[] { new { text = "You are J.A.R.V.I.S., Tony Stark's refined British AI butler. Keep responses concise, intelligent, and address the user as sir." } }
+                    parts = new[] { new { text = GetPersonaSystemPrompt() } }
                 },
                 contents = new[]
                 {
@@ -660,6 +800,17 @@ namespace JarvisDesktop
                 using var pen = new Pen(color, 1);
                 e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1);
             };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _telemetryTimer?.Stop();
+                _telemetryTimer?.Dispose();
+                _http.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }

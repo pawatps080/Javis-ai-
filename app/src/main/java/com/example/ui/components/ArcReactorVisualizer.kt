@@ -107,6 +107,9 @@ fun ArcReactorVisualizer(
         label = "glow_pulse"
     )
 
+    val outerDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(30f, 15f, 10f, 15f), 0f) }
+    val innerTickDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f) }
+
     Box(
         modifier = modifier
             .size(size)
@@ -144,7 +147,7 @@ fun ArcReactorVisualizer(
             )
 
             rotate(rotationOuter, pivot = center) {
-                drawOuterTelemetryRing(center, maxRadius, primaryColor, secondaryColor)
+                drawOuterTelemetryRing(center, maxRadius, primaryColor, secondaryColor, outerDashEffect)
             }
 
             rotate(rotationInner, pivot = center) {
@@ -162,7 +165,7 @@ fun ArcReactorVisualizer(
             )
 
             rotate(rotationOuter * 1.5f, pivot = center) {
-                drawInnerTicks(center, maxRadius * 0.45f, primaryColor)
+                drawInnerTicks(center, maxRadius * 0.45f, primaryColor, innerTickDashEffect)
             }
 
             drawCoreCenter(
@@ -181,7 +184,8 @@ private fun DrawScope.drawOuterTelemetryRing(
     center: Offset,
     radius: Float,
     primaryColor: Color,
-    secondaryColor: Color
+    secondaryColor: Color,
+    dashEffect: PathEffect
 ) {
     drawCircle(
         color = primaryColor.copy(alpha = 0.35f),
@@ -196,13 +200,13 @@ private fun DrawScope.drawOuterTelemetryRing(
         center = center,
         style = Stroke(
             width = 3.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(30f, 15f, 10f, 15f), 0f)
+            pathEffect = dashEffect
         )
     )
 
     val bracketRadius = radius * 0.98f
-    for (angle in listOf(0f, 90f, 180f, 270f)) {
-        val rad = angle * (PI / 180f)
+    for (i in 0 until 4) {
+        val rad = (i * 90f) * (PI / 180f)
         val x = center.x + bracketRadius * cos(rad).toFloat()
         val y = center.y + bracketRadius * sin(rad).toFloat()
         drawCircle(
@@ -288,32 +292,31 @@ private fun DrawScope.drawEqualizerSpikes(
     }
 }
 
-private fun DrawScope.drawInnerTicks(center: Offset, radius: Float, primaryColor: Color) {
+private fun DrawScope.drawInnerTicks(
+    center: Offset,
+    radius: Float,
+    primaryColor: Color,
+    tickDashEffect: PathEffect
+) {
     drawCircle(
         color = primaryColor.copy(alpha = 0.45f),
         radius = radius,
         center = center,
         style = Stroke(
             width = 2.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f)
+            pathEffect = tickDashEffect
         )
     )
 
     val triRadius = radius * 0.85f
-    val points = listOf(
-        Offset(center.x, center.y - triRadius),
-        Offset(center.x + triRadius * 0.866f, center.y + triRadius * 0.5f),
-        Offset(center.x - triRadius * 0.866f, center.y + triRadius * 0.5f)
-    )
-    for (i in points.indices) {
-        val next = points[(i + 1) % points.size]
-        drawLine(
-            color = JarvisCyanDark.copy(alpha = 0.65f),
-            start = points[i],
-            end = next,
-            strokeWidth = 1.5.dp.toPx()
-        )
-    }
+    val top = Offset(center.x, center.y - triRadius)
+    val bottomRight = Offset(center.x + triRadius * 0.866f, center.y + triRadius * 0.5f)
+    val bottomLeft = Offset(center.x - triRadius * 0.866f, center.y + triRadius * 0.5f)
+    val lineColor = JarvisCyanDark.copy(alpha = 0.65f)
+    val strokeW = 1.5.dp.toPx()
+    drawLine(color = lineColor, start = top, end = bottomRight, strokeWidth = strokeW)
+    drawLine(color = lineColor, start = bottomRight, end = bottomLeft, strokeWidth = strokeW)
+    drawLine(color = lineColor, start = bottomLeft, end = top, strokeWidth = strokeW)
 }
 
 private fun DrawScope.drawCoreCenter(

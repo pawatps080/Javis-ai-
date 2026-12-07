@@ -132,35 +132,32 @@ fun HudCard(
     cornerCut: Dp = 10.dp,
     content: @Composable () -> Unit
 ) {
+    val cardShape = remember(cornerCut) { CutCornerShape(topStart = cornerCut, bottomEnd = cornerCut) }
+    val borderBrush = remember(borderColor) {
+        Brush.linearGradient(
+            colors = listOf(borderColor, borderColor.copy(alpha = 0.3f), borderColor)
+        )
+    }
     Box(
         modifier = modifier
-            .clip(CutCornerShape(topStart = cornerCut, bottomEnd = cornerCut))
+            .clip(cardShape)
             .background(backgroundColor)
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(borderColor, borderColor.copy(alpha = 0.3f), borderColor)
-                ),
-                shape = CutCornerShape(topStart = cornerCut, bottomEnd = cornerCut)
+                brush = borderBrush,
+                shape = cardShape
             )
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val bracketLen = 14.dp.toPx()
             val strokeW = 2.dp.toPx()
 
-            val pathTL = Path().apply {
-                moveTo(0f, bracketLen)
-                lineTo(0f, 0f)
-                lineTo(bracketLen, 0f)
-            }
-            drawPath(pathTL, color = borderColor, style = Stroke(width = strokeW))
+            drawLine(borderColor, androidx.compose.ui.geometry.Offset(0f, bracketLen), androidx.compose.ui.geometry.Offset.Zero, strokeWidth = strokeW)
+            drawLine(borderColor, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(bracketLen, 0f), strokeWidth = strokeW)
 
-            val pathBR = Path().apply {
-                moveTo(size.width, size.height - bracketLen)
-                lineTo(size.width, size.height)
-                lineTo(size.width - bracketLen, size.height)
-            }
-            drawPath(pathBR, color = borderColor, style = Stroke(width = strokeW))
+            val br = androidx.compose.ui.geometry.Offset(size.width, size.height)
+            drawLine(borderColor, androidx.compose.ui.geometry.Offset(size.width, size.height - bracketLen), br, strokeWidth = strokeW)
+            drawLine(borderColor, br, androidx.compose.ui.geometry.Offset(size.width - bracketLen, size.height), strokeWidth = strokeW)
         }
 
         Box(modifier = Modifier.padding(12.dp)) {

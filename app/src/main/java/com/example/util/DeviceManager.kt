@@ -116,7 +116,7 @@ class DeviceManager(private val context: Context) {
                 isTorchActive = newState
                 _deviceTelemetry.value = _deviceTelemetry.value.copy(isFlashlightOn = isTorchActive)
                 triggerHapticPulse()
-                return true
+                return isTorchActive
             }
         } catch (_: Exception) {
             // Flashlight hardware access failed or in use, toggle simulated indicator state
